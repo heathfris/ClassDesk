@@ -1,0 +1,264 @@
+import { clearSessionCookie, getSessionToken, serializeSessionCookie } from "./cookies";
+import { getCurrentAccount, type CurrentAccount } from "./current-user";
+import { hashPassword, verifyPassword } from "./password";
+import {
+  createSessionToken,
+  hashSessionToken,
+  sessionExpiresAt,
+} from "./session";
+import {
+  errorResponse,
+  HttpError,
+  readJsonObject,
+  requireSameOrigin,
+} from "../http";
+
+const DUMMY_PASSWORD_HASH =
+  "pbkdf2_sha256$600000$AQIDBAUGBwgJCgsMDQ4PEA==$6WVyNkH/eX44IxywbRwfjETDnSez1nu2dQ4wDP3+oWA=";
+
+interface AccountRow {
+  id: string;
+  role: CurrentAccount["role"];
+  identifier: string;
+  display_name: string;
+  password_hash: string;
+}
+
+function accountJson(account: CurrentAccount) {
+  return {
+    id: account.id,
+    role: account.role,
+    identifier: account.identifier,
+    displayName: account.displayName,
+  };
+}
+
+function requiredString(
+  body: Record<string, unknown>,
+  key: string,
+): string {
+  const value = body[key];
+  if (typeof value !== "string" || !value.trim()) {
+    throw new HttpError(400, "请完整填写登录信息");
+  }
+  return value.trim();
+}
+
+function auditStatement(
+  db: D1Database,
+  event: {
+    actorId: string | null;
+    action: string;
+    targetId: string | null;
+    result: "success" | "failure";
+    metadata?: Record<string, unknown>;
+  },
+): D1PreparedStatement {
+  return db
+    .prepare(
+      `INSERT INTO audit_events (
+         id, actor_account_id, action, target_type, target_id, result, metadata_json
+       ) VALUES (?1, ?2, ?3, 'account', ?4, ?5, ?6)`,
+    )
+    .bind(
+      crypto.randomUUID(),
+      event.actorId,
+      event.action,
+      event.targetId,
+      event.result,
+      event.metadata ? JSON.stringify(event.metadata) : null,
+    );
+}
+
+async function createSession(
+  db: D1Database,
+  account: CurrentAccount,
+  action: string,
+  extraStatements: D1PreparedStatement[] = [],
+): Promise<{ token: string; statements: D1PreparedStatement[] }> {
+  const token = createSessionToken();
+  const tokenHash = await hashSessionToken(token);
+  const now = new Date().toISOString();
+  const statements = [
+    ...extraStatements,
+    db
+      .prepare(
+        `INSERT INTO sessions (
+           id, account_id, token_hash, expires_at, last_seen_at
+         ) VALUES (?1, ?2, ?3, ?4, ?5)`,
+      )
+      .bind(
+        crypto.randomUUID(),
+        account.id,
+        tokenHash,
+        sessionExpiresAt(),
+        now,
+      ),
+    auditStatement(db, {
+      actorId: account.id,
+      action,
+      targetId: account.id,
+      result: "success",
+    }),
+  ];
+
+  return { token, statements };
+}
+
+async function login(request: Request, env: Env): Promise<Response> {
+  requireSameOrigin(request);
+  const body = await readJsonObject(request);
+  const identifier = requiredString(body, "identifier").toLowerCase();
+  const password = requiredString(body, "password");
+  const row = await env.DB.prepare(
+    `SELECT id, role, identifier, display_name, password_hash
+     FROM accounts
+     WHERE identifier = ?1 AND is_active = 1`,
+  )
+    .bind(identifier)
+    .first<AccountRow>();
+  const passwordMatches = await verifyPassword(
+    password,
+    row?.password_hash ?? DUMMY_PASSWORD_HASH,
+  );
+
+  if (!row || !passwordMatches) {
+    await auditStatement(env.DB, {
+      actorId: null,
+      action: "auth.login",
+      targetId: row?.id ?? null,
+      result: "failure",
+    }).run();
+    throw new HttpError(401, "账号或密码错误");
+  }
+
+  const account: CurrentAccount = {
+    id: row.id,
+    role: row.role,
+    identifier: row.identifier,
+    displayName: row.display_name,
+  };
+  const session = await createSession(env.DB, account, "auth.login");
+  await env.DB.batch(session.statements);
+
+  return Response.json(
+    { account: accountJson(account) },
+    { headers: { "Set-Cookie": serializeSessionCookie(session.token) } },
+  );
+}
+
+async function me(request: Request, env: Env): Promise<Response> {
+  const account = await getCurrentAccount(env.DB, request);
+  if (!account) {
+    throw new HttpError(401, "请先登录");
+  }
+  return Response.json({ account: accountJson(account) });
+}
+
+async function logout(request: Request, env: Env): Promise<Response> {
+  requireSameOrigin(request);
+  const token = getSessionToken(request);
+  const account = await getCurrentAccount(env.DB, request);
+
+  if (token) {
+    const tokenHash = await hashSessionToken(token);
+    const now = new Date().toISOString();
+    const statements = [
+      env.DB.prepare(
+        "UPDATE sessions SET revoked_at = ?1 WHERE token_hash = ?2 AND revoked_at IS NULL",
+      ).bind(now, tokenHash),
+    ];
+    if (account) {
+      statements.push(
+        auditStatement(env.DB, {
+          actorId: account.id,
+          action: "auth.logout",
+          targetId: account.id,
+          result: "success",
+        }),
+      );
+    }
+    await env.DB.batch(statements);
+  }
+
+  return Response.json(
+    { ok: true },
+    { headers: { "Set-Cookie": clearSessionCookie() } },
+  );
+}
+
+async function changePassword(request: Request, env: Env): Promise<Response> {
+  requireSameOrigin(request);
+  const account = await getCurrentAccount(env.DB, request);
+  if (!account) {
+    throw new HttpError(401, "请先登录");
+  }
+
+  const body = await readJsonObject(request);
+  const currentPassword = requiredString(body, "currentPassword");
+  const newPassword = requiredString(body, "newPassword");
+  const row = await env.DB.prepare(
+    "SELECT password_hash FROM accounts WHERE id = ?1",
+  )
+    .bind(account.id)
+    .first<{ password_hash: string }>();
+
+  if (!row || !(await verifyPassword(currentPassword, row.password_hash))) {
+    throw new HttpError(400, "当前密码错误");
+  }
+
+  const newHash = await hashPassword(newPassword);
+  const now = new Date().toISOString();
+  const replacement = await createSession(
+    env.DB,
+    account,
+    "auth.password_change",
+    [
+      env.DB.prepare(
+        `UPDATE accounts
+         SET password_hash = ?1, password_changed_at = ?2, updated_at = ?2
+         WHERE id = ?3`,
+      ).bind(newHash, now, account.id),
+      env.DB.prepare(
+        "UPDATE sessions SET revoked_at = ?1 WHERE account_id = ?2 AND revoked_at IS NULL",
+      ).bind(now, account.id),
+    ],
+  );
+  await env.DB.batch(replacement.statements);
+
+  return Response.json(
+    { account: accountJson(account) },
+    { headers: { "Set-Cookie": serializeSessionCookie(replacement.token) } },
+  );
+}
+
+export async function handleAuthRoute(
+  request: Request,
+  env: Env,
+): Promise<Response | null> {
+  const { pathname } = new URL(request.url);
+
+  try {
+    if (pathname === "/api/auth/login" && request.method === "POST") {
+      return await login(request, env);
+    }
+    if (pathname === "/api/auth/me" && request.method === "GET") {
+      return await me(request, env);
+    }
+    if (pathname === "/api/auth/logout" && request.method === "POST") {
+      return await logout(request, env);
+    }
+    if (
+      pathname === "/api/auth/change-password" &&
+      request.method === "POST"
+    ) {
+      return await changePassword(request, env);
+    }
+    if (pathname.startsWith("/api/auth/")) {
+      return Response.json({ error: "请求方法或地址无效" }, { status: 405 });
+    }
+    return null;
+  } catch (error) {
+    return errorResponse(error);
+  }
+}
