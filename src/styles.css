@@ -24,6 +24,7 @@ input:focus { border-color: #2f5e8e; box-shadow: 0 0 0 3px #2f5e8e20; }
 .primary:hover { background: #244c76; }
 .primary:disabled { cursor: wait; opacity: .6; }
 .error { margin: 18px 0 -10px; color: #a23b3b; font-size: 14px; }
+.logout-error { margin: 16px 0 -38px; }
 .dashboard { width: min(1180px, calc(100% - 96px)); margin: 0 auto; padding-bottom: 80px; }
 header { height: 92px; border-bottom: 1px solid #d8dee8; display: flex; align-items: center; justify-content: space-between; }
 .wordmark { color: #17243b; font: 600 24px "STSong", SimSun, serif; text-decoration: none; }

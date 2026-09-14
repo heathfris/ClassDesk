@@ -23,3 +23,8 @@ export function getSessionToken(request: Request): string | null {
   }
   return null;
 }
+
+export function renewSessionCookie(request: Request): string | null {
+  const token = getSessionToken(request);
+  return token ? serializeSessionCookie(token) : null;
+}

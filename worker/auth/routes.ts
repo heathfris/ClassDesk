@@ -1,4 +1,4 @@
-import { clearSessionCookie, getSessionToken, serializeSessionCookie } from "./cookies";
+import { clearSessionCookie, getSessionToken, renewSessionCookie, serializeSessionCookie } from "./cookies";
 import { getCurrentAccount, type CurrentAccount } from "./current-user";
 import { hashPassword, verifyPassword } from "./password";
 import {
@@ -42,6 +42,14 @@ function requiredString(
     throw new HttpError(400, "请完整填写登录信息");
   }
   return value.trim();
+}
+
+export function readNewPassword(body: Record<string, unknown>): string {
+  const password = requiredString(body, "newPassword");
+  if (password.length < 8) {
+    throw new HttpError(400, "新密码至少需要 8 个字符");
+  }
+  return password;
 }
 
 function auditStatement(
@@ -152,7 +160,11 @@ async function me(request: Request, env: Env): Promise<Response> {
   if (!account) {
     throw new HttpError(401, "请先登录");
   }
-  return Response.json({ account: accountJson(account) });
+  const cookie = renewSessionCookie(request);
+  return Response.json(
+    { account: accountJson(account) },
+    cookie ? { headers: { "Set-Cookie": cookie } } : undefined,
+  );
 }
 
 async function logout(request: Request, env: Env): Promise<Response> {
@@ -196,7 +208,7 @@ async function changePassword(request: Request, env: Env): Promise<Response> {
 
   const body = await readJsonObject(request);
   const currentPassword = requiredString(body, "currentPassword");
-  const newPassword = requiredString(body, "newPassword");
+  const newPassword = readNewPassword(body);
   const row = await env.DB.prepare(
     "SELECT password_hash FROM accounts WHERE id = ?1",
   )

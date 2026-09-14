@@ -43,7 +43,7 @@ CREATE TABLE sessions (
 
 CREATE TABLE audit_events (
   id TEXT PRIMARY KEY,
-  actor_account_id TEXT REFERENCES accounts(id) ON DELETE SET NULL,
+  actor_account_id TEXT REFERENCES accounts(id) ON DELETE RESTRICT,
   action TEXT NOT NULL,
   target_type TEXT NOT NULL,
   target_id TEXT,

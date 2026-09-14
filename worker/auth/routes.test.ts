@@ -3,9 +3,11 @@ import { describe, expect, it } from "vitest";
 import {
   clearSessionCookie,
   getSessionToken,
+  renewSessionCookie,
   serializeSessionCookie,
 } from "./cookies";
 import { requireRole, type CurrentAccount } from "./current-user";
+import { readNewPassword } from "./routes";
 import { HttpError, readJsonObject } from "../http";
 
 describe("authentication HTTP primitives", () => {
@@ -46,6 +48,13 @@ describe("authentication HTTP primitives", () => {
     expect(cookie).toContain("Max-Age=2592000");
     expect(getSessionToken(request)).toBe("opaque-token");
     expect(clearSessionCookie()).toContain("Max-Age=0");
+    expect(renewSessionCookie(request)).toContain("Max-Age=2592000");
+  });
+
+  it("reports a short new password as a client error", () => {
+    expect(() => readNewPassword({ newPassword: "1234567" })).toThrowError(
+      expect.objectContaining({ status: 400 }),
+    );
   });
 
   it("rejects a student from an owner-only operation", async () => {

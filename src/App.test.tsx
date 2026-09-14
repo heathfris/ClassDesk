@@ -12,7 +12,7 @@ type TestAccount = {
   displayName: string;
 };
 
-function mockApi(initialAccount: TestAccount | null) {
+function mockApi(initialAccount: TestAccount | null, logoutFails = false) {
   let account = initialAccount;
   vi.stubGlobal(
     "fetch",
@@ -24,6 +24,9 @@ function mockApi(initialAccount: TestAccount | null) {
           : Response.json({ error: "请先登录" }, { status: 401 });
       }
       if (url.endsWith("/api/auth/logout")) {
+        if (logoutFails) {
+          return Response.json({ error: "退出失败，请重试" }, { status: 503 });
+        }
         account = null;
         return Response.json({ ok: true });
       }
@@ -89,5 +92,20 @@ describe("ClassDesk role-aware shell", () => {
     fireEvent.click(await screen.findByRole("button", { name: "退出登录" }));
 
     expect(await screen.findByLabelText("学号或邮箱")).not.toBeNull();
+  });
+
+  it("keeps the signed-in view when server logout fails", async () => {
+    mockApi({
+      id: "account-owner-local",
+      role: "owner",
+      identifier: "owner@classdesk.test",
+      displayName: "本地班长",
+    }, true);
+    render(<App />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "退出登录" }));
+
+    expect((await screen.findByRole("alert")).textContent).toBe("退出失败，请重试");
+    expect(screen.getByText("今日考勤")).not.toBeNull();
   });
 });

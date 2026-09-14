@@ -77,7 +77,7 @@ function Login({ onLogin }: { onLogin: (account: Account) => void }) {
   );
 }
 
-function Dashboard({ account, onLogout }: { account: Account; onLogout: () => void }) {
+function Dashboard({ account, onLogout, logoutError }: { account: Account; onLogout: () => void; logoutError: string }) {
   const isAdmin = account.role !== "student";
   const entries = isAdmin ? adminEntries : studentEntries;
   return (
@@ -86,6 +86,7 @@ function Dashboard({ account, onLogout }: { account: Account; onLogout: () => vo
         <a className="wordmark" href="/">ClassDesk</a>
         <div className="account"><span>{account.displayName} · {isAdmin ? "管理员" : "学生"}</span><button className="text-button" onClick={onLogout}>退出登录</button></div>
       </header>
+      {logoutError && <p className="logout-error error" role="alert">{logoutError}</p>}
       <section className="welcome">
         <p className="section-index">{isAdmin ? "ADMIN DESK" : "STUDENT DESK"}</p>
         <h2>{isAdmin ? "今天从哪里开始？" : "你的任务一目了然"}</h2>
@@ -103,6 +104,7 @@ function Dashboard({ account, onLogout }: { account: Account; onLogout: () => vo
 export default function App() {
   const [account, setAccount] = useState<Account | null>(null);
   const [loading, setLoading] = useState(true);
+  const [logoutError, setLogoutError] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -111,9 +113,15 @@ export default function App() {
   }, []);
 
   async function logout() {
-    try { await api("/api/auth/logout", { method: "POST" }); } finally { setAccount(null); }
+    setLogoutError("");
+    try {
+      await api("/api/auth/logout", { method: "POST" });
+      setAccount(null);
+    } catch (reason) {
+      setLogoutError(reason instanceof Error ? reason.message : "退出失败，请重试");
+    }
   }
 
   if (loading) return <main className="loading">正在打开 ClassDesk…</main>;
-  return account ? <Dashboard account={account} onLogout={logout} /> : <Login onLogin={setAccount} />;
+  return account ? <Dashboard account={account} onLogout={logout} logoutError={logoutError} /> : <Login onLogin={setAccount} />;
 }
