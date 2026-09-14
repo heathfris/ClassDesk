@@ -1,0 +1,97 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  assignmentBucket,
+  mergeTargetSnapshots,
+  sequenceAfterIdentityEdit,
+  updateTargetHistory,
+  readAssignmentInput,
+  recycleUntil,
+} from "./domain";
+
+const validInput = {
+  assignedOn: "2026-09-14",
+  kind: "练习",
+  dueAt: "2026-09-14T09:00:00.000Z",
+  targetStudentIds: ["student-local-001"],
+};
+
+describe("assignment domain rules", () => {
+  it("accepts the complete minimal task input", () => {
+    expect(readAssignmentInput(validInput)).toEqual(validInput);
+  });
+
+  it("rejects unsupported task kinds and invalid dates", () => {
+    expect(() => readAssignmentInput({ ...validInput, kind: "报告" })).toThrowError(
+      expect.objectContaining({ status: 400 }),
+    );
+    expect(() => readAssignmentInput({ ...validInput, assignedOn: "2026-02-31" })).toThrowError(
+      expect.objectContaining({ status: 400 }),
+    );
+    expect(() => readAssignmentInput({ ...validInput, dueAt: "tomorrow" })).toThrowError(
+      expect.objectContaining({ status: 400 }),
+    );
+  });
+
+  it("requires a nonempty list of unique student IDs", () => {
+    expect(() => readAssignmentInput({ ...validInput, targetStudentIds: [] })).toThrowError(
+      expect.objectContaining({ status: 400 }),
+    );
+    expect(() => readAssignmentInput({
+      ...validInput,
+      targetStudentIds: ["student-local-001", "student-local-001"],
+    })).toThrowError(expect.objectContaining({ status: 400 }));
+  });
+
+  it("keeps recycled data until both retention windows have passed", () => {
+    expect(recycleUntil(
+      "2026-09-10T08:00:00.000Z",
+      "2026-09-14T08:00:00.000Z",
+    )).toBe("2026-09-19T08:00:00.000Z");
+    expect(recycleUntil(
+      "2026-09-14T08:00:00.000Z",
+      "2026-09-14T09:00:00.000Z",
+    )).toBe("2026-09-21T08:00:00.000Z");
+  });
+
+  it("separates pending, recent, and expired tasks at exact boundaries", () => {
+    const dueAt = "2026-09-14T08:00:00.000Z";
+    expect(assignmentBucket(dueAt, new Date("2026-09-14T07:59:59.000Z"))).toBe("pending");
+    expect(assignmentBucket(dueAt, new Date("2026-09-21T07:59:59.000Z"))).toBe("recent");
+    expect(assignmentBucket(dueAt, new Date("2026-09-21T08:00:00.000Z"))).toBe("expired");
+  });
+
+  it("preserves published snapshots and only snapshots newly added students", () => {
+    expect(mergeTargetSnapshots(
+      ["existing", "new"],
+      [{ id: "existing", name: "发布时姓名", groupNumber: 1, isExpected: true }],
+      [{ id: "new", name: "新增学生", groupNumber: 2, isExpected: true }],
+    )).toEqual([
+      { id: "existing", name: "发布时姓名", groupNumber: 1, isExpected: true },
+      { id: "new", name: "新增学生", groupNumber: 2, isExpected: true },
+    ]);
+  });
+
+  it("retains removed published targets and restores their original snapshot", () => {
+    const existing = [
+      { id: "kept", name: "原姓名甲", groupNumber: 1, isExpected: true },
+      { id: "removed", name: "原姓名乙", groupNumber: 1, isExpected: true },
+    ];
+    expect(updateTargetHistory(["kept"], existing, [])).toEqual([
+      { ...existing[0], isExpected: true },
+      { ...existing[1], isExpected: false },
+    ]);
+    expect(updateTargetHistory(["removed"], existing, [])).toContainEqual({
+      id: "removed",
+      name: "原姓名乙",
+      groupNumber: 1,
+      isExpected: true,
+    });
+  });
+
+  it("keeps the number for deadline edits and resequences date or kind edits", () => {
+    expect(sequenceAfterIdentityEdit(2, "2026-09-14", "练习", "2026-09-14", "练习", 8)).toBe(2);
+    expect(sequenceAfterIdentityEdit(2, "2026-09-14", "练习", "2026-09-15", "练习", 3)).toBe(4);
+    expect(sequenceAfterIdentityEdit(2, "2026-09-14", "练习", "2026-09-14", "作业", 0)).toBe(1);
+  });
+});

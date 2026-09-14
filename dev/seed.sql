@@ -28,3 +28,18 @@ INSERT OR IGNORE INTO students (
 ) VALUES (
   'student-local-001', 'account-student-local', 'unspecified', 1, 0, 1, 0, 1
 );
+
+INSERT OR IGNORE INTO assignments (
+  id, assigned_on, kind, due_at, status,
+  created_by_account_id, updated_by_account_id
+) VALUES (
+  'assignment-local-draft', '2026-09-14', '练习',
+  '2026-09-15T09:00:00.000Z', 'draft',
+  'account-owner-local', 'account-owner-local'
+);
+
+INSERT OR IGNORE INTO assignment_targets (
+  assignment_id, student_id, student_name_snapshot, group_number_snapshot
+) VALUES (
+  'assignment-local-draft', 'student-local-001', '学生甲', 1
+);

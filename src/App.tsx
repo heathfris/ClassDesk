@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 
+import Assignments from "./Assignments";
+
 type Account = {
   id: string;
   role: "owner" | "teacher" | "student";
@@ -80,12 +82,19 @@ function Login({ onLogin }: { onLogin: (account: Account) => void }) {
 function Dashboard({ account, onLogout, logoutError }: { account: Account; onLogout: () => void; logoutError: string }) {
   const isAdmin = account.role !== "student";
   const entries = isAdmin ? adminEntries : studentEntries;
+  const [screen, setScreen] = useState<"home" | "assignments">("home");
+  const header = (
+    <header>
+      <a className="wordmark" href="/">ClassDesk</a>
+      <div className="account"><span>{account.displayName} · {isAdmin ? "管理员" : "学生"}</span><button className="text-button" onClick={onLogout}>退出登录</button></div>
+    </header>
+  );
+  if (screen === "assignments") {
+    return <main className="dashboard">{header}<button className="back-button" onClick={() => setScreen("home")}>← 返回首页</button><Assignments role={account.role} /></main>;
+  }
   return (
     <main className="dashboard">
-      <header>
-        <a className="wordmark" href="/">ClassDesk</a>
-        <div className="account"><span>{account.displayName} · {isAdmin ? "管理员" : "学生"}</span><button className="text-button" onClick={onLogout}>退出登录</button></div>
-      </header>
+      {header}
       {logoutError && <p className="logout-error error" role="alert">{logoutError}</p>}
       <section className="welcome">
         <p className="section-index">{isAdmin ? "ADMIN DESK" : "STUDENT DESK"}</p>
@@ -93,10 +102,14 @@ function Dashboard({ account, onLogout, logoutError }: { account: Account; onLog
         <p className="muted">第一阶段基础入口 · 具体业务将在后续阶段接入</p>
       </section>
       <section className="entry-grid">
-        {entries.map(([index, title, description]) => (
-          <article className="entry" key={title}><span>{index}</span><h3>{title}</h3><p>{description}</p><b aria-hidden="true">↗</b></article>
-        ))}
+        {entries.map(([index, title, description]) => {
+          const content = <><span>{index}</span><h3>{title}</h3><p>{description}</p><b aria-hidden="true">↗</b></>;
+          return isAdmin && (title === "进行中的任务" || title === "快捷布置")
+            ? <button type="button" className="entry" key={title} onClick={() => setScreen("assignments")}>{content}</button>
+            : <article className="entry" key={title}>{content}</article>;
+        })}
       </section>
+      {!isAdmin && <Assignments role="student" />}
     </main>
   );
 }

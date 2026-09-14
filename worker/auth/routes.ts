@@ -52,28 +52,35 @@ export function readNewPassword(body: Record<string, unknown>): string {
   return password;
 }
 
-function auditStatement(
+export function auditStatement(
   db: D1Database,
   event: {
     actorId: string | null;
     action: string;
+    targetType?: string;
     targetId: string | null;
     result: "success" | "failure";
+    before?: Record<string, unknown>;
+    after?: Record<string, unknown>;
     metadata?: Record<string, unknown>;
   },
 ): D1PreparedStatement {
   return db
     .prepare(
       `INSERT INTO audit_events (
-         id, actor_account_id, action, target_type, target_id, result, metadata_json
-       ) VALUES (?1, ?2, ?3, 'account', ?4, ?5, ?6)`,
+         id, actor_account_id, action, target_type, target_id, result,
+         before_json, after_json, metadata_json
+       ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)`,
     )
     .bind(
       crypto.randomUUID(),
       event.actorId,
       event.action,
+      event.targetType ?? "account",
       event.targetId,
       event.result,
+      event.before ? JSON.stringify(event.before) : null,
+      event.after ? JSON.stringify(event.after) : null,
       event.metadata ? JSON.stringify(event.metadata) : null,
     );
 }

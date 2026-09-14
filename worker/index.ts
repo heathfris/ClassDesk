@@ -1,4 +1,5 @@
 import { handleAuthRoute } from "./auth/routes";
+import { handleAssignmentRoute } from "./assignments/routes";
 
 export async function handleRequest(
   request: Request,
@@ -14,6 +15,10 @@ export async function handleRequest(
     const authResponse = await handleAuthRoute(request, env);
     if (authResponse) {
       return authResponse;
+    }
+    const assignmentResponse = await handleAssignmentRoute(request, env);
+    if (assignmentResponse) {
+      return assignmentResponse;
     }
   }
 
