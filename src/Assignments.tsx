@@ -14,6 +14,7 @@ interface StudentOption {
 
 interface Assignment {
   id: string;
+  title: string;
   assignedOn: string;
   kind: "练习" | "作业";
   note: string;
@@ -58,9 +59,17 @@ function defaultDeadline(): string {
 }
 
 function taskName(task: Assignment): string {
-  const [, month, day] = task.assignedOn.split("-");
-  const suffix = task.exportSequence && task.exportSequence > 1 ? task.exportSequence : "";
-  return `${Number(month)}.${Number(day)}${task.kind}${suffix}`;
+  return task.title;
+}
+
+function defaultTaskTitle(assignments: Assignment[], assignedOn: string, kind: "练习" | "作业", editingId: string | null): string {
+  const [, month, day] = assignedOn.split("-").map(Number);
+  const base = `${month}.${day}${kind}`;
+  const used = assignments
+    .filter((task) => task.id !== editingId && task.assignedOn === assignedOn && task.kind === kind)
+    .map((task) => task.exportSequence ?? (task.title === base ? 1 : Number(task.title.slice(base.length)) || 0));
+  const sequence = Math.max(0, ...used) + 1;
+  return `${base}${sequence > 1 ? sequence : ""}`;
 }
 
 function formatSize(bytes: number): string {
@@ -154,10 +163,11 @@ function StudentAssignments({ assignments, onComplete }: { assignments: Assignme
 
 function TaskLine({ task, actions }: { task: Assignment; actions?: React.ReactNode }) {
   const statusLabel = { draft: "草稿", published: "已发布", trashed: "回收站" }[task.status];
+  const closed = task.status === "published" && Date.now() >= new Date(task.dueAt).getTime();
   return (
     <article className="task-line">
       <div className="task-line-main">
-        <div><strong>{taskName(task)}</strong><span className={`admin-task-state ${task.status}`}>{statusLabel}</span></div>
+        <div><strong>{taskName(task)}</strong><span className={`admin-task-state ${task.status}`}>{statusLabel}</span>{closed && <span className="admin-task-state closed">已截止</span>}</div>
         <span>截止 {new Date(task.dueAt).toLocaleString("zh-CN", { hour12: false })}</span>
         {task.note && <p className="task-note">{task.note}</p>}
         {task.recycleUntil && <span>可恢复至 {new Date(task.recycleUntil).toLocaleString("zh-CN", { hour12: false })}</span>}
@@ -175,6 +185,7 @@ export default function Assignments({ role, kindFilter }: { role: Role; kindFilt
   const [assignedOn, setAssignedOn] = useState(localDate());
   const [kind, setKind] = useState<"练习" | "作业">("练习");
   const [dueAt, setDueAt] = useState(defaultDeadline());
+  const [title, setTitle] = useState<string | null>(null);
   const [note, setNote] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [listTab, setListTab] = useState<"active" | "trash">("active");
@@ -207,9 +218,10 @@ export default function Assignments({ role, kindFilter }: { role: Role; kindFilt
     try {
       await request(editingId ? `/api/assignments/${editingId}` : "/api/assignments", {
         method: editingId ? "PUT" : "POST",
-        body: JSON.stringify({ assignedOn, kind, dueAt: new Date(dueAt).toISOString(), note, targetStudentIds: selected }),
+        body: JSON.stringify({ title: title ?? defaultTaskTitle(assignments, assignedOn, kind, editingId), assignedOn, kind, dueAt: new Date(dueAt).toISOString(), note, targetStudentIds: selected }),
       });
       setEditingId(null);
+      setTitle(null);
       setMessage(editingId ? "任务已更新" : "草稿已保存");
       await reloadAssignments();
     } catch (reason) {
@@ -221,6 +233,7 @@ export default function Assignments({ role, kindFilter }: { role: Role; kindFilt
     try {
       const { assignment } = await request<{ assignment: Assignment }>(`/api/assignments/${id}`);
       setEditingId(id);
+      setTitle(assignment.title);
       setAssignedOn(assignment.assignedOn);
       setKind(assignment.kind);
       const due = new Date(assignment.dueAt);
@@ -265,6 +278,7 @@ export default function Assignments({ role, kindFilter }: { role: Role; kindFilt
         <p className="section-index">{editingId ? "EDIT TASK" : "NEW TASK"}</p>
         <h2>{editingId ? "编辑任务" : "布置新任务"}</h2>
         <form className="assignment-form" onSubmit={save}>
+          <label className="assignment-title">任务名称<input maxLength={80} value={title ?? defaultTaskTitle(assignments, assignedOn, kind, editingId)} onChange={(event) => setTitle(event.target.value)} required /></label>
           <div className="form-row">
             <label>布置日期<input type="date" value={assignedOn} onChange={(event) => setAssignedOn(event.target.value)} required /></label>
             <label>类型标签<select value={kind} onChange={(event) => setKind(event.target.value as "练习" | "作业")}><option>练习</option><option>作业</option></select></label>
@@ -285,7 +299,7 @@ export default function Assignments({ role, kindFilter }: { role: Role; kindFilt
           {error && <p className="error" role="alert">{error}</p>}
           {message && <p className="success" role="status">{message}</p>}
           <div className="form-actions">
-            {editingId && <button type="button" className="secondary" onClick={() => setEditingId(null)}>取消编辑</button>}
+            {editingId && <button type="button" className="secondary" onClick={() => { setEditingId(null); setTitle(null); }}>取消编辑</button>}
             <button className="primary assignment-save">{editingId ? "保存修改" : "保存草稿"}</button>
           </div>
         </form>

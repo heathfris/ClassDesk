@@ -199,6 +199,7 @@ describe("assignment route boundaries", () => {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
+          title: "9.20练习",
           assignedOn: "2026-09-14",
           kind: "练习",
           dueAt: "2026-09-20T08:00:00.000Z",
@@ -230,11 +231,13 @@ describe("assignment route boundaries", () => {
           if (sql.includes("group_number_snapshot")) return Promise.resolve({ results: [
             {
               assignment_id: "assignment-1", assigned_on: "2026-09-14", kind: "练习",
+              title: "9.14练习2", export_sequence: 2,
               due_at: "2099-09-15T09:00:00.000Z", student_id: "student-1",
               student_name: "学生甲", submitted_at: "2026-09-14T01:00:00.000Z",
             },
             {
               assignment_id: "assignment-1", assigned_on: "2026-09-14", kind: "练习",
+              title: "9.14练习2", export_sequence: 2,
               due_at: "2099-09-15T09:00:00.000Z", student_id: "student-2",
               student_name: "学生乙", submitted_at: null,
             },
@@ -255,6 +258,7 @@ describe("assignment route boundaries", () => {
       groupNumber: 1,
       assignments: [{
         id: "assignment-1",
+        title: "9.14练习2",
         members: [
           { name: "学生甲", submittedAt: "2026-09-14T01:00:00.000Z" },
           { name: "学生乙", submittedAt: null },
@@ -282,5 +286,54 @@ describe("assignment route boundaries", () => {
       { headers: { Cookie: "classdesk_session=student-token" } },
     ), { DB: db } as Env);
     expect(response?.status).toBe(403);
+  });
+
+  it("returns every published task target to an administrator using snapshot groups", async () => {
+    const db = {
+      prepare: (sql: string) => ({
+        bind() { return this; },
+        first() {
+          if (sql.includes("FROM sessions")) return Promise.resolve({
+            id: "teacher-account", role: "teacher", identifier: "teacher@test",
+            display_name: "老师", session_id: "session-3",
+          });
+          return Promise.resolve(null);
+        },
+        all() {
+          if (sql.includes("student_name_snapshot")) return Promise.resolve({ results: [
+            {
+              assignment_id: "assignment-1", assigned_on: "2026-09-14", kind: "练习",
+              title: "9.14练习2", export_sequence: 2,
+              due_at: "2099-09-15T09:00:00.000Z", student_id: "student-1",
+              student_name: "学生甲", group_number: 2,
+              submitted_at: "2026-09-14T01:00:00.000Z",
+            },
+            {
+              assignment_id: "assignment-1", assigned_on: "2026-09-14", kind: "练习",
+              title: "9.14练习2", export_sequence: 2,
+              due_at: "2099-09-15T09:00:00.000Z", student_id: "student-2",
+              student_name: "学生乙", group_number: 1, submitted_at: null,
+            },
+          ] });
+          return Promise.resolve({ results: [] });
+        },
+        run() { return Promise.resolve({ success: true }); },
+      }),
+    } as unknown as D1Database;
+
+    const response = await handleAssignmentRoute(new Request(
+      "https://classdesk.test/api/assignment-submissions",
+      { headers: { Cookie: "classdesk_session=teacher-token" } },
+    ), { DB: db } as Env);
+
+    expect(response?.status).toBe(200);
+    expect(await response?.json()).toMatchObject({ assignments: [{
+      id: "assignment-1",
+      title: "9.14练习2",
+      groups: [
+        { groupNumber: 1, members: [{ name: "学生乙", submittedAt: null }] },
+        { groupNumber: 2, members: [{ name: "学生甲", submittedAt: "2026-09-14T01:00:00.000Z" }] },
+      ],
+    }] });
   });
 });

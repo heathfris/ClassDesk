@@ -10,6 +10,7 @@ import {
 } from "./domain";
 
 const validInput = {
+  title: "9.14练习",
   assignedOn: "2026-09-14",
   kind: "练习",
   dueAt: "2026-09-14T09:00:00.000Z",
@@ -47,6 +48,16 @@ describe("assignment domain rules", () => {
   it("trims the optional note and rejects notes over 500 characters", () => {
     expect(readAssignmentInput({ ...validInput, note: "  完成首页  " }).note).toBe("完成首页");
     expect(() => readAssignmentInput({ ...validInput, note: "字".repeat(501) })).toThrowError(
+      expect.objectContaining({ status: 400 }),
+    );
+  });
+
+  it("trims the task title and rejects empty or oversized titles", () => {
+    expect(readAssignmentInput({ ...validInput, title: "  首页视觉练习  " }).title).toBe("首页视觉练习");
+    expect(() => readAssignmentInput({ ...validInput, title: "   " })).toThrowError(
+      expect.objectContaining({ status: 400 }),
+    );
+    expect(() => readAssignmentInput({ ...validInput, title: "字".repeat(81) })).toThrowError(
       expect.objectContaining({ status: 400 }),
     );
   });

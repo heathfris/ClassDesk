@@ -43,6 +43,7 @@ function mockApi(initialAccount: TestAccount | null, logoutFails = false) {
           groupNumber: 1,
           assignments: [{
             id: "assignment-1", assignedOn: "2026-09-14", kind: "练习",
+            title: "9.14练习2",
             dueAt: "2099-09-15T09:00:00.000Z",
             members: [
               { studentId: "student-1", name: "学生甲", submittedAt: "2026-09-14T01:00:00.000Z" },
@@ -50,6 +51,17 @@ function mockApi(initialAccount: TestAccount | null, logoutFails = false) {
             ],
           }],
         });
+      }
+      if (url.endsWith("/api/assignment-submissions")) {
+        return Response.json({ assignments: [{
+          id: "assignment-1", assignedOn: "2026-09-14", kind: "练习",
+          title: "9.14练习2",
+          dueAt: "2099-09-15T09:00:00.000Z",
+          groups: [{ groupNumber: 1, members: [
+            { studentId: "student-1", name: "学生甲", submittedAt: "2026-09-14T01:00:00.000Z" },
+            { studentId: "student-2", name: "学生乙", submittedAt: null },
+          ] }],
+        }] });
       }
       return Response.json({ error: "Not found" }, { status: 404 });
     }),
@@ -86,6 +98,22 @@ describe("ClassDesk role-aware shell", () => {
     expect(screen.getByText("操作日志")).not.toBeNull();
   });
 
+  it("lets an administrator inspect assignment submissions by snapshot group", async () => {
+    mockApi({
+      id: "account-owner-local",
+      role: "owner",
+      identifier: "owner@classdesk.test",
+      displayName: "本地班长",
+    });
+    render(<App />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "提交情况" }));
+    expect(await screen.findByText("一组")).not.toBeNull();
+    expect(screen.getByRole("option", { name: "9.14练习2" })).not.toBeNull();
+    expect(screen.getByText("学生乙")).not.toBeNull();
+    expect(screen.getByText("未交")).not.toBeNull();
+  });
+
   it("lets a student switch between exercise and homework workspaces", async () => {
     mockApi({
       id: "account-student-local",
@@ -115,6 +143,7 @@ describe("ClassDesk role-aware shell", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "本组提交情况" }));
     expect(await screen.findByText("学生乙")).not.toBeNull();
+    expect(screen.getByText("9.14练习2")).not.toBeNull();
     expect(screen.getByText("未交")).not.toBeNull();
     expect(screen.queryByText(/\.zip|\.rar|\.7z/)).toBeNull();
   });

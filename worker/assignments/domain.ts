@@ -3,6 +3,7 @@ import { HttpError } from "../http";
 export type AssignmentKind = "练习" | "作业";
 
 export interface AssignmentInput {
+  title: string;
   assignedOn: string;
   kind: AssignmentKind;
   dueAt: string;
@@ -25,6 +26,8 @@ function validDateOnly(value: unknown): value is string {
 
 export function readAssignmentInput(body: Record<string, unknown>): AssignmentInput {
   const { assignedOn, kind, dueAt, targetStudentIds } = body;
+  const title = typeof body.title === "string" ? body.title.trim() : "";
+  if (!title || title.length > 80) throw new HttpError(400, "任务名称必须为 1 到 80 个字符");
   if (!validDateOnly(assignedOn)) throw new HttpError(400, "布置日期无效");
   if (kind !== "练习" && kind !== "作业") throw new HttpError(400, "任务类型无效");
 
@@ -42,7 +45,7 @@ export function readAssignmentInput(body: Record<string, unknown>): AssignmentIn
     throw new HttpError(400, "应交名单包含无效或重复学生");
   }
 
-  return { assignedOn, kind, dueAt: due.toISOString(), note, targetStudentIds: targets };
+  return { title, assignedOn, kind, dueAt: due.toISOString(), note, targetStudentIds: targets };
 }
 
 export function recycleUntil(dueAt: string, trashedAt: string): string {

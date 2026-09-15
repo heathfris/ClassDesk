@@ -13,7 +13,7 @@ const student = {
   defaultExpected: true,
 };
 
-function mockApi(status: "draft" | "published" | "trashed" = "draft") {
+function mockApi(status: "draft" | "published" | "trashed" = "draft", dueAt = "2026-09-15T09:00:00.000Z") {
   const requests: Array<{ url: string; method: string; body?: Record<string, unknown> }> = [];
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === "string" ? input : input.toString();
@@ -27,10 +27,11 @@ function mockApi(status: "draft" | "published" | "trashed" = "draft") {
     if (url.endsWith("/api/assignments") && method === "GET") {
       return Response.json({ assignments: [{
         id: "assignment-local",
+        title: "9.14练习",
         assignedOn: "2026-09-14",
         kind: "练习",
         note: "请提交首页压缩包",
-        dueAt: "2026-09-15T09:00:00.000Z",
+        dueAt,
         status,
         recycleUntil: status === "trashed" ? "2026-09-20T09:00:00.000Z" : null,
         expectedCount: 1,
@@ -87,6 +88,31 @@ describe("assignment screens", () => {
     expect(await screen.findByRole("button", { name: "恢复" })).not.toBeNull();
   });
 
+  it("lets an administrator customize the task name", async () => {
+    const requests = mockApi();
+    render(<Assignments role="owner" />);
+    const input = await screen.findByLabelText("任务名称");
+    fireEvent.change(input, { target: { value: "首页视觉练习" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
+
+    await waitFor(() => expect(requests.some((request) =>
+      request.method === "POST" && request.body?.title === "首页视觉练习",
+    )).toBe(true));
+  });
+
+  it("continues the highest existing default task number", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => input.toString().endsWith("/api/assignment-options")
+      ? Response.json({ students: [student] })
+      : Response.json({ assignments: [
+          { id: "a3", title: "9.15练习3", assignedOn: "2026-09-15", kind: "练习", exportSequence: 3 },
+          { id: "a5", title: "9.15练习5", assignedOn: "2026-09-15", kind: "练习", exportSequence: 5 },
+        ] })),
+    );
+    render(<Assignments role="owner" />);
+
+    expect(await screen.findByLabelText("任务名称")).toHaveProperty("value", "9.15练习6");
+  });
+
   it("labels task state and shows the recycle recovery deadline", async () => {
     mockApi("trashed");
     render(<Assignments role="owner" />);
@@ -94,6 +120,14 @@ describe("assignment screens", () => {
     fireEvent.click(await screen.findByRole("tab", { name: /回收站/ }));
     expect(await screen.findByText("回收站")).not.toBeNull();
     expect(screen.getByText(/可恢复至/).textContent).toContain("2026");
+  });
+
+  it("marks a published task after its deadline as closed", async () => {
+    mockApi("published", "2000-01-01T00:00:00.000Z");
+    render(<Assignments role="owner" />);
+
+    expect(await screen.findByText("已发布")).not.toBeNull();
+    expect(screen.getByText("已截止")).not.toBeNull();
   });
 
   it("keeps recycled tasks in a separate tab and can permanently delete them", async () => {
@@ -123,6 +157,7 @@ describe("assignment screens", () => {
   it("summarizes submitted work inside the current task list", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({ assignments: [{
       id: "assignment-local", assignedOn: "2026-09-14", kind: "练习",
+      title: "9.14练习",
       dueAt: "2099-09-15T09:00:00.000Z", status: "published",
       expectedCount: 1, bucket: "pending",
       submission: { originalFilename: "作品.zip", fileSize: 3, submittedAt: "2026-09-14T01:00:00.000Z" },
@@ -143,6 +178,7 @@ describe("assignment screens", () => {
         listed += 1;
         return Response.json({ assignments: [{
           id: "assignment-local", assignedOn: "2026-09-14", kind: "练习",
+          title: "9.14练习",
           dueAt: "2099-09-15T09:00:00.000Z", status: "published",
           expectedCount: 1, bucket: "pending",
           submission: listed > 1 ? {

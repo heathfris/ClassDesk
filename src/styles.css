@@ -75,10 +75,19 @@ input:focus { border-color: #2f5e8e; box-shadow: 0 0 0 3px #2f5e8e20; }
 .member-state { display: inline-block; border-radius: 999px; padding: 4px 9px; font-size: 11px; font-weight: 700; }
 .member-state.done { color: #226153; background: #dff0ea; }
 .member-state.missing { color: #8a5b1c; background: #f6ead6; }
+.submission-status { display: grid; gap: 22px; padding: 28px 0 72px; }
+.submission-overview { display: flex; align-items: end; justify-content: space-between; gap: 28px; border: 1px solid #d5dee7; border-radius: 12px; padding: 24px 26px; background: #fff; }
+.submission-overview label { width: min(360px, 100%); margin: 0; }
+.submission-overview div { display: grid; grid-template-columns: auto auto; align-items: baseline; gap: 4px 14px; text-align: right; }
+.submission-overview div span, .submission-overview div small { color: #718096; font-size: 12px; }
+.submission-overview div strong { color: #183d60; font-size: 25px; }
+.submission-overview div small { grid-column: 1 / -1; }
+.submission-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; align-items: start; }
 .assignment-manager { display: grid; gap: 54px; padding: 38px 0 80px; }
 .assignment-form-card, .assignment-list, .student-tasks section { border: 1px solid #d8dee8; padding: 34px; background: #fff; }
 .assignment-form-card h2, .assignment-list h2, .student-tasks h3 { margin: 10px 0 24px; font: 600 30px "STSong", SimSun, serif; }
 .assignment-form { width: 100%; }
+.assignment-title { margin-bottom: 22px !important; }
 .form-row { display: grid; grid-template-columns: 1fr 1fr 1.35fr; gap: 22px; }
 .assignment-form label { margin-top: 0; }
 .assignment-note { display: block; margin-top: 22px !important; }
@@ -108,6 +117,7 @@ legend span { margin-left: 8px; color: #69758a; font-size: 12px; }
 .admin-task-state.draft { color: #72561c; background: #fff3cf; }
 .admin-task-state.published { color: #1f654e; background: #dff3ea; }
 .admin-task-state.trashed { color: #69758a; background: #e9edf2; }
+.admin-task-state.closed { color: #7a4650; background: #f4e5e7; }
 .task-meta { display: flex; align-items: center; gap: 22px; text-align: right; }
 .task-actions { display: flex; gap: 8px; }
 .task-actions button { border: 1px solid #cfd6e1; border-radius: 3px; padding: 7px 11px; color: #2f5e8e; background: #fff; }

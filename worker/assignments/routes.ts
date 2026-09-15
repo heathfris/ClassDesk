@@ -15,6 +15,7 @@ import {
 
 interface AssignmentRow {
   id: string;
+  title: string;
   assigned_on: string;
   kind: "练习" | "作业";
   note: string;
@@ -41,6 +42,8 @@ interface TargetRow {
 
 interface GroupSubmissionRow {
   assignment_id: string;
+  title: string;
+  export_sequence: number | null;
   assigned_on: string;
   kind: "练习" | "作业";
   due_at: string;
@@ -49,9 +52,14 @@ interface GroupSubmissionRow {
   submitted_at: string | null;
 }
 
+interface AdministratorSubmissionRow extends GroupSubmissionRow {
+  group_number: number;
+}
+
 function assignmentJson(row: AssignmentRow) {
   return {
     id: row.id,
+    title: row.title || defaultTitle(row.assigned_on, row.kind, row.export_sequence),
     assignedOn: row.assigned_on,
     kind: row.kind,
     note: row.note,
@@ -64,6 +72,11 @@ function assignmentJson(row: AssignmentRow) {
     deletedAt: row.deleted_at,
     expectedCount: row.expected_count ?? 0,
   };
+}
+
+function defaultTitle(assignedOn: string, kind: "练习" | "作业", sequence: number | null): string {
+  const [, month, day] = assignedOn.split("-").map(Number);
+  return `${month}.${day}${kind}${sequence && sequence > 1 ? sequence : ""}`;
 }
 
 async function accountFor(db: D1Database, request: Request): Promise<CurrentAccount> {
@@ -147,8 +160,8 @@ async function groupSubmissions(db: D1Database, account: CurrentAccount): Promis
   }
   const cutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
   const { results } = await db.prepare(
-    `SELECT assignments.id AS assignment_id, assignments.assigned_on,
-            assignments.kind, assignments.due_at,
+    `SELECT assignments.id AS assignment_id, assignments.title, assignments.assigned_on,
+            assignments.kind, assignments.due_at, assignments.export_sequence,
             assignment_targets.student_id,
             assignment_targets.student_name_snapshot AS student_name,
             submissions.submitted_at
@@ -166,6 +179,7 @@ async function groupSubmissions(db: D1Database, account: CurrentAccount): Promis
   ).bind(cutoff, account.groupNumber).all<GroupSubmissionRow>();
   const assignments = new Map<string, {
     id: string;
+    title: string;
     assignedOn: string;
     kind: "练习" | "作业";
     dueAt: string;
@@ -174,6 +188,7 @@ async function groupSubmissions(db: D1Database, account: CurrentAccount): Promis
   for (const row of results) {
     const assignment = assignments.get(row.assignment_id) ?? {
       id: row.assignment_id,
+      title: row.title || defaultTitle(row.assigned_on, row.kind, row.export_sequence),
       assignedOn: row.assigned_on,
       kind: row.kind,
       dueAt: row.due_at,
@@ -187,6 +202,53 @@ async function groupSubmissions(db: D1Database, account: CurrentAccount): Promis
     assignments.set(row.assignment_id, assignment);
   }
   return Response.json({ groupNumber: account.groupNumber, assignments: [...assignments.values()] });
+}
+
+async function administratorSubmissions(db: D1Database): Promise<Response> {
+  const { results } = await db.prepare(
+    `SELECT assignments.id AS assignment_id, assignments.title, assignments.assigned_on,
+            assignments.kind, assignments.due_at, assignments.export_sequence,
+            assignment_targets.student_id,
+            assignment_targets.student_name_snapshot AS student_name,
+            assignment_targets.group_number_snapshot AS group_number,
+            submissions.submitted_at
+     FROM assignments
+     JOIN assignment_targets ON assignment_targets.assignment_id = assignments.id
+     LEFT JOIN submissions
+       ON submissions.assignment_id = assignments.id
+      AND submissions.student_id = assignment_targets.student_id
+     WHERE assignments.status = 'published'
+       AND assignments.deleted_at IS NULL
+       AND assignment_targets.is_expected = 1
+     ORDER BY assignments.due_at DESC, group_number, student_name`,
+  ).all<AdministratorSubmissionRow>();
+  const assignments = new Map<string, {
+    id: string;
+    title: string;
+    assignedOn: string;
+    kind: "练习" | "作业";
+    dueAt: string;
+    groups: Map<number, Array<{ studentId: string; name: string; submittedAt: string | null }>>;
+  }>();
+  for (const row of results) {
+    const assignment = assignments.get(row.assignment_id) ?? {
+      id: row.assignment_id,
+      title: row.title || defaultTitle(row.assigned_on, row.kind, row.export_sequence),
+      assignedOn: row.assigned_on,
+      kind: row.kind,
+      dueAt: row.due_at,
+      groups: new Map(),
+    };
+    const members = assignment.groups.get(row.group_number) ?? [];
+    members.push({ studentId: row.student_id, name: row.student_name, submittedAt: row.submitted_at });
+    assignment.groups.set(row.group_number, members);
+    assignments.set(row.assignment_id, assignment);
+  }
+  return Response.json({ assignments: [...assignments.values()].map((assignment) => ({
+    ...assignment,
+    groups: [...assignment.groups].sort(([left], [right]) => left - right)
+      .map(([groupNumber, members]) => ({ groupNumber, members })),
+  })) });
 }
 
 async function findAssignment(db: D1Database, id: string): Promise<AssignmentRow> {
@@ -255,6 +317,7 @@ function targetInserts(db: D1Database, assignmentId: string, targets: TargetSnap
 
 function inputJson(input: AssignmentInput) {
   return {
+    title: input.title,
     assignedOn: input.assignedOn,
     kind: input.kind,
     dueAt: input.dueAt,
@@ -286,9 +349,9 @@ async function createAssignment(
   await db.batch([
     db.prepare(
       `INSERT INTO assignments (
-         id, assigned_on, kind, due_at, note, created_by_account_id, updated_by_account_id
-       ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)`,
-    ).bind(id, input.assignedOn, input.kind, input.dueAt, input.note, account.id),
+         id, title, assigned_on, kind, due_at, note, created_by_account_id, updated_by_account_id
+       ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)`,
+    ).bind(id, input.title, input.assignedOn, input.kind, input.dueAt, input.note, account.id),
     ...targetInserts(db, id, targets),
     auditStatement(db, {
       actorId: account.id,
@@ -302,6 +365,7 @@ async function createAssignment(
         status: "draft",
         targets: auditSnapshot({
           id,
+          title: input.title,
           assigned_on: input.assignedOn,
           kind: input.kind,
           note: input.note,
@@ -366,10 +430,10 @@ async function updateAssignment(
   const now = new Date().toISOString();
   await db.batch([
     db.prepare(
-      `UPDATE assignments SET assigned_on = ?1, kind = ?2, due_at = ?3, note = ?4,
-              export_sequence = ?5, updated_by_account_id = ?6, updated_at = ?7
-       WHERE id = ?8`,
-    ).bind(input.assignedOn, input.kind, input.dueAt, input.note, exportSequence, account.id, now, id),
+      `UPDATE assignments SET title = ?1, assigned_on = ?2, kind = ?3, due_at = ?4, note = ?5,
+              export_sequence = ?6, updated_by_account_id = ?7, updated_at = ?8
+       WHERE id = ?9`,
+    ).bind(input.title, input.assignedOn, input.kind, input.dueAt, input.note, exportSequence, account.id, now, id),
     ...(input.dueAt === existing.due_at ? [] : [
       db.prepare(
         "UPDATE submissions SET expires_at = ?1 WHERE assignment_id = ?2 AND deleted_at IS NULL",
@@ -514,9 +578,10 @@ export async function handleAssignmentRoute(
   const isOptions = pathname === "/api/assignment-options";
   const isCollection = pathname === "/api/assignments";
   const isGroupSubmissions = pathname === "/api/group-submissions";
+  const isAdministratorSubmissions = pathname === "/api/assignment-submissions";
   const match = pathname.match(/^\/api\/assignments\/([^/]+)(?:\/(publish|trash|restore))?$/);
-  if (!isOptions && !isCollection && !isGroupSubmissions && !pathname.startsWith("/api/assignments/")) return null;
-  if (!isOptions && !isCollection && !isGroupSubmissions && !match) return Response.json({ error: "任务地址无效" }, { status: 404 });
+  if (!isOptions && !isCollection && !isGroupSubmissions && !isAdministratorSubmissions && !pathname.startsWith("/api/assignments/")) return null;
+  if (!isOptions && !isCollection && !isGroupSubmissions && !isAdministratorSubmissions && !match) return Response.json({ error: "任务地址无效" }, { status: 404 });
 
   try {
     if (request.method !== "GET") requireSameOrigin(request);
@@ -525,6 +590,11 @@ export async function handleAssignmentRoute(
     if (isGroupSubmissions) {
       if (request.method !== "GET") return Response.json({ error: "请求方法无效" }, { status: 405 });
       return await groupSubmissions(env.DB, account);
+    }
+    if (isAdministratorSubmissions) {
+      if (request.method !== "GET") return Response.json({ error: "请求方法无效" }, { status: 405 });
+      requireAdministrator(account);
+      return await administratorSubmissions(env.DB);
     }
 
     if (isOptions) {

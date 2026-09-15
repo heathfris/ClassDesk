@@ -3,6 +3,7 @@ import type { FormEvent } from "react";
 
 import Assignments from "./Assignments";
 import GroupSubmissions from "./GroupSubmissions";
+import SubmissionStatus from "./SubmissionStatus";
 
 type Account = {
   id: string;
@@ -13,7 +14,7 @@ type Account = {
   isGroupLeader?: boolean;
 };
 
-type WorkspaceView = "practice" | "homework" | "group" | "tasks";
+type WorkspaceView = "practice" | "homework" | "group" | "tasks" | "submissions";
 
 interface NavigationItem {
   id: WorkspaceView | string;
@@ -86,7 +87,7 @@ function Dashboard({ account, onLogout, logoutError }: { account: Account; onLog
   ];
   const adminItems: NavigationItem[] = [
     { id: "tasks", label: "任务管理", enabled: true },
-    { id: "submissions", label: "提交情况", enabled: false },
+    { id: "submissions", label: "提交情况", enabled: true },
     { id: "exports", label: "批量导出", enabled: false },
     { id: "attendance", label: "今日考勤", enabled: false },
     { id: "leave", label: "请假记录", enabled: false },
@@ -130,6 +131,7 @@ function Dashboard({ account, onLogout, logoutError }: { account: Account; onLog
         {view === "homework" && <Assignments role="student" kindFilter="作业" />}
         {view === "tasks" && <Assignments role={account.role} />}
         {view === "group" && <GroupSubmissions />}
+        {view === "submissions" && <SubmissionStatus />}
       </section>
     </main>
   );

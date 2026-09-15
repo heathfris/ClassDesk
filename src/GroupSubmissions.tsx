@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 interface GroupAssignment {
   id: string;
+  title: string;
   assignedOn: string;
   kind: "练习" | "作业";
   dueAt: string;
@@ -39,7 +40,7 @@ export default function GroupSubmissions() {
         const submitted = assignment.members.filter((member) => member.submittedAt).length;
         return (
           <section className="group-assignment" key={assignment.id}>
-            <header><div><span>{assignment.kind}</span><h2>{Number(assignment.assignedOn.split("-")[1])}.{Number(assignment.assignedOn.split("-")[2])}{assignment.kind}</h2></div><strong>{submitted} / {assignment.members.length} 已交</strong></header>
+            <header><div><span>{assignment.kind}</span><h2>{assignment.title}</h2></div><strong>{submitted} / {assignment.members.length} 已交</strong></header>
             <table>
               <thead><tr><th>组员</th><th>状态</th><th>提交时间</th></tr></thead>
               <tbody>{assignment.members.map((member) => (
