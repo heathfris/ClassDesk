@@ -9,6 +9,8 @@ export interface CurrentAccount {
   role: AccountRole;
   identifier: string;
   displayName: string;
+  groupNumber?: number;
+  isGroupLeader?: boolean;
 }
 
 interface AccountRow {
@@ -17,6 +19,8 @@ interface AccountRow {
   identifier: string;
   display_name: string;
   session_id: string;
+  group_number: number | null;
+  is_group_leader: number | null;
 }
 
 export async function getCurrentAccount(
@@ -33,9 +37,11 @@ export async function getCurrentAccount(
   const row = await db
     .prepare(
       `SELECT accounts.id, accounts.role, accounts.identifier,
-              accounts.display_name, sessions.id AS session_id
+              accounts.display_name, sessions.id AS session_id,
+              students.group_number, students.is_group_leader
        FROM sessions
        JOIN accounts ON accounts.id = sessions.account_id
+       LEFT JOIN students ON students.account_id = accounts.id
        WHERE sessions.token_hash = ?1
          AND sessions.revoked_at IS NULL
          AND sessions.expires_at > ?2
@@ -60,6 +66,10 @@ export async function getCurrentAccount(
     role: row.role,
     identifier: row.identifier,
     displayName: row.display_name,
+    ...(row.role === "student" ? {
+      groupNumber: row.group_number ?? undefined,
+      isGroupLeader: row.is_group_leader === 1,
+    } : {}),
   };
 }
 

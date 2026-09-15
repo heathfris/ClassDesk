@@ -7,6 +7,9 @@
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*"]
   },
+  "vars": {
+    "R2_BUCKET_NAME": "classdesk-submissions"
+  },
   "d1_databases": [
     {
       "binding": "DB",
@@ -15,6 +18,15 @@
       "preview_database_id": "22222222-2222-4222-8222-222222222222"
     }
   ],
+  "r2_buckets": [
+    {
+      "binding": "SUBMISSIONS",
+      "bucket_name": "classdesk-submissions"
+    }
+  ],
+  "triggers": {
+    "crons": ["0 * * * *"]
+  },
   "observability": {
     "enabled": true,
     "traces": {

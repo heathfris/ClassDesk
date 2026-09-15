@@ -87,9 +87,75 @@ describe("assignment screens", () => {
   it("shows targeted tasks to students without administrator controls", async () => {
     mockApi("published");
     render(<Assignments role="student" />);
-    expect(await screen.findByText("待提交任务")).not.toBeNull();
+    expect(await screen.findByText("当前任务")).not.toBeNull();
     expect(screen.getByText("9.14练习")).not.toBeNull();
     expect(screen.queryByRole("button", { name: "保存草稿" })).toBeNull();
     expect(screen.queryByText("应交名单")).toBeNull();
+  });
+
+  it("summarizes submitted work inside the current task list", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ assignments: [{
+      id: "assignment-local", assignedOn: "2026-09-14", kind: "练习",
+      dueAt: "2099-09-15T09:00:00.000Z", status: "published",
+      expectedCount: 1, bucket: "pending",
+      submission: { originalFilename: "作品.zip", fileSize: 3, submittedAt: "2026-09-14T01:00:00.000Z" },
+    }] })));
+
+    render(<Assignments role="student" />);
+
+    expect(await screen.findByText("1 项 · 1 已交")).not.toBeNull();
+  });
+
+  it("uploads an allowed archive directly to R2 and then completes it", async () => {
+    const calls: Array<{ url: string; init?: RequestInit }> = [];
+    let listed = 0;
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = input.toString();
+      calls.push({ url, init });
+      if (url === "/api/assignments") {
+        listed += 1;
+        return Response.json({ assignments: [{
+          id: "assignment-local", assignedOn: "2026-09-14", kind: "练习",
+          dueAt: "2099-09-15T09:00:00.000Z", status: "published",
+          expectedCount: 1, bucket: "pending",
+          submission: listed > 1 ? {
+            originalFilename: "作品.zip", fileSize: 3,
+            submittedAt: "2026-09-14T01:00:00.000Z",
+          } : null,
+        }] });
+      }
+      if (url === "/api/assignments/assignment-local/submission-uploads") {
+        return Response.json({ uploadId: "upload-1", uploadUrl: "https://r2.test/object", expiresAt: "2099-01-01" }, { status: 201 });
+      }
+      if (url === "https://r2.test/object") return new Response(null, { status: 200 });
+      if (url === "/api/submission-uploads/upload-1/complete") {
+        return Response.json({ submission: { originalFilename: "作品.zip", fileSize: 3, submittedAt: "2026-09-14T01:00:00.000Z" } });
+      }
+      return Response.json({ error: "Not found" }, { status: 404 });
+    }));
+
+    render(<Assignments role="student" />);
+    const input = await screen.findByLabelText("选择压缩包");
+    const file = new File(["zip"], "作品.zip", { type: "application/zip" });
+    fireEvent.change(input, { target: { files: [file] } });
+
+    expect(await screen.findByText(/作品\.zip/)).not.toBeNull();
+    const createIndex = calls.findIndex(({ url }) => url.endsWith("/submission-uploads"));
+    const putIndex = calls.findIndex(({ url }) => url === "https://r2.test/object");
+    const completeIndex = calls.findIndex(({ url }) => url.endsWith("/complete"));
+    expect(createIndex).toBeLessThan(putIndex);
+    expect(putIndex).toBeLessThan(completeIndex);
+    expect(calls[putIndex].init).toMatchObject({ method: "PUT", body: file });
+    expect(screen.queryByRole("link", { name: /下载/ })).toBeNull();
+  });
+
+  it("rejects an invalid file before making an upload request", async () => {
+    mockApi("published");
+    render(<Assignments role="student" />);
+    const input = await screen.findByLabelText("选择压缩包");
+    fireEvent.change(input, { target: { files: [new File(["x"], "作品.psd")] } });
+
+    expect((await screen.findByRole("alert")).textContent).toContain("仅支持");
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 });

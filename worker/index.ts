@@ -1,5 +1,6 @@
 import { handleAuthRoute } from "./auth/routes";
 import { handleAssignmentRoute } from "./assignments/routes";
+import { cleanupExpiredSubmissions, handleSubmissionRoute } from "./submissions/routes";
 
 export async function handleRequest(
   request: Request,
@@ -16,6 +17,10 @@ export async function handleRequest(
     if (authResponse) {
       return authResponse;
     }
+    const submissionResponse = await handleSubmissionRoute(request, env);
+    if (submissionResponse) {
+      return submissionResponse;
+    }
     const assignmentResponse = await handleAssignmentRoute(request, env);
     if (assignmentResponse) {
       return assignmentResponse;
@@ -28,5 +33,8 @@ export async function handleRequest(
 export default {
   fetch(request, env) {
     return handleRequest(request, env);
+  },
+  scheduled(_controller, env, ctx) {
+    ctx.waitUntil(cleanupExpiredSubmissions(env));
   },
 } satisfies ExportedHandler<Env>;

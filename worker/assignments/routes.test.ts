@@ -53,4 +53,194 @@ describe("assignment route boundaries", () => {
     );
     expect(response?.status).toBe(404);
   });
+
+  it("returns nullable current submission metadata to a student", async () => {
+    const rows = [
+      {
+        id: "assignment-with-file",
+        assigned_on: "2026-09-14",
+        kind: "练习",
+        due_at: "2099-09-14T08:00:00.000Z",
+        status: "published",
+        export_sequence: 1,
+        published_at: "2026-09-14T00:00:00.000Z",
+        trashed_at: null,
+        recycle_until: null,
+        expected_count: 1,
+        submission_original_filename: "作品.zip",
+        submission_file_size: 123,
+        submission_submitted_at: "2026-09-14T01:00:00.000Z",
+      },
+      {
+        id: "assignment-without-file",
+        assigned_on: "2026-09-14",
+        kind: "作业",
+        due_at: "2099-09-14T09:00:00.000Z",
+        status: "published",
+        export_sequence: 1,
+        published_at: "2026-09-14T00:00:00.000Z",
+        trashed_at: null,
+        recycle_until: null,
+        expected_count: 1,
+        submission_original_filename: null,
+        submission_file_size: null,
+        submission_submitted_at: null,
+      },
+    ];
+    const statement = (sql: string) => ({
+      bind() { return this; },
+      first() {
+        return Promise.resolve({
+          id: "account-student-local",
+          role: "student",
+          identifier: "20230001",
+          display_name: "学生甲",
+          session_id: "session-local",
+        });
+      },
+      all() { return Promise.resolve({ results: rows }); },
+      run() { return Promise.resolve({ success: true }); },
+      sql,
+    });
+    const db = { prepare: (sql: string) => statement(sql) } as unknown as D1Database;
+    const response = await handleAssignmentRoute(new Request(
+      "https://classdesk.test/api/assignments",
+      { headers: { Cookie: "classdesk_session=student-token" } },
+    ), { DB: db } as Env);
+
+    expect(response?.status).toBe(200);
+    const json = await response?.json() as { assignments: Array<Record<string, unknown>> };
+    expect(json.assignments.map(({ submission }) => submission)).toEqual([
+      { originalFilename: "作品.zip", fileSize: 123, submittedAt: "2026-09-14T01:00:00.000Z" },
+      null,
+    ]);
+  });
+
+  it("moves current file expiry to exactly seven days after an edited deadline", async () => {
+    const statements: Array<{ sql: string; args: unknown[] }> = [];
+    const prepared = (sql: string) => {
+      const item = { sql, args: [] as unknown[] };
+      statements.push(item);
+      return {
+        bind(...args: unknown[]) { item.args = args; return this; },
+        first() {
+          if (sql.includes("FROM sessions")) return Promise.resolve({
+            id: "admin-1", role: "teacher", identifier: "teacher@test", display_name: "老师", session_id: "s-1",
+          });
+          if (sql.includes("FROM assignments WHERE id")) return Promise.resolve({
+            id: "assignment-1", assigned_on: "2026-09-14", kind: "练习",
+            due_at: "2026-09-14T08:00:00.000Z", status: "published", export_sequence: 1,
+            published_at: "2026-09-14T00:00:00.000Z", trashed_at: null, recycle_until: null,
+          });
+          if (sql.includes("COALESCE(MAX(export_sequence)")) return Promise.resolve({ value: 1 });
+          return Promise.resolve(null);
+        },
+        all() {
+          if (sql.includes("FROM assignment_targets")) return Promise.resolve({ results: [{
+            id: "student-1", name: "学生甲", groupNumber: 1, isExpected: 1,
+          }] });
+          if (sql.includes("FROM students JOIN accounts")) return Promise.resolve({ results: [] });
+          return Promise.resolve({ results: [] });
+        },
+        run() { return Promise.resolve({ success: true }); },
+      };
+    };
+    const db = {
+      prepare: prepared,
+      batch: () => Promise.resolve([]),
+    } as unknown as D1Database;
+    const response = await handleAssignmentRoute(new Request(
+      "https://classdesk.test/api/assignments/assignment-1",
+      {
+        method: "PUT",
+        headers: {
+          Origin: "https://classdesk.test",
+          Cookie: "classdesk_session=admin-token",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          assignedOn: "2026-09-14",
+          kind: "练习",
+          dueAt: "2026-09-20T08:00:00.000Z",
+          targetStudentIds: ["student-1"],
+        }),
+      },
+    ), { DB: db } as Env);
+
+    expect(response?.status).toBe(200);
+    expect(statements).toContainEqual(expect.objectContaining({
+      sql: expect.stringContaining("UPDATE submissions SET expires_at"),
+      args: ["2026-09-27T08:00:00.000Z", "assignment-1"],
+    }));
+  });
+
+  it("returns only a leader's group submission status without file metadata", async () => {
+    const db = {
+      prepare: (sql: string) => ({
+        bind() { return this; },
+        first() {
+          if (sql.includes("FROM sessions")) return Promise.resolve({
+            id: "leader-account", role: "student", identifier: "20230001",
+            display_name: "组长甲", session_id: "session-1",
+            group_number: 1, is_group_leader: 1,
+          });
+          return Promise.resolve(null);
+        },
+        all() {
+          if (sql.includes("group_number_snapshot")) return Promise.resolve({ results: [
+            {
+              assignment_id: "assignment-1", assigned_on: "2026-09-14", kind: "练习",
+              due_at: "2099-09-15T09:00:00.000Z", student_id: "student-1",
+              student_name: "学生甲", submitted_at: "2026-09-14T01:00:00.000Z",
+            },
+            {
+              assignment_id: "assignment-1", assigned_on: "2026-09-14", kind: "练习",
+              due_at: "2099-09-15T09:00:00.000Z", student_id: "student-2",
+              student_name: "学生乙", submitted_at: null,
+            },
+          ] });
+          return Promise.resolve({ results: [] });
+        },
+        run() { return Promise.resolve({ success: true }); },
+      }),
+    } as unknown as D1Database;
+
+    const response = await handleAssignmentRoute(new Request(
+      "https://classdesk.test/api/group-submissions",
+      { headers: { Cookie: "classdesk_session=leader-token" } },
+    ), { DB: db } as Env);
+    expect(response?.status).toBe(200);
+    const json = await response?.json() as Record<string, unknown>;
+    expect(json).toMatchObject({
+      groupNumber: 1,
+      assignments: [{
+        id: "assignment-1",
+        members: [
+          { name: "学生甲", submittedAt: "2026-09-14T01:00:00.000Z" },
+          { name: "学生乙", submittedAt: null },
+        ],
+      }],
+    });
+    expect(JSON.stringify(json)).not.toContain("filename");
+    expect(JSON.stringify(json)).not.toContain("object_key");
+  });
+
+  it("rejects a regular student from group submission status", async () => {
+    const db = {
+      prepare: () => ({
+        bind() { return this; },
+        first: () => Promise.resolve({
+          id: "student-account", role: "student", identifier: "20230002",
+          display_name: "学生乙", session_id: "session-2",
+          group_number: 1, is_group_leader: 0,
+        }),
+        run: () => Promise.resolve({ success: true }),
+      }),
+    } as unknown as D1Database;
+    const response = await handleAssignmentRoute(new Request(
+      "https://classdesk.test/api/group-submissions",
+      { headers: { Cookie: "classdesk_session=student-token" } },
+    ), { DB: db } as Env);
+    expect(response?.status).toBe(403);
+  });
 });

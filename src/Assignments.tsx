@@ -22,6 +22,11 @@ interface Assignment {
   exportSequence?: number | null;
   bucket?: "pending" | "recent" | "expired";
   targetStudentIds?: string[];
+  submission?: {
+    originalFilename: string;
+    fileSize: number;
+    submittedAt: string;
+  } | null;
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -56,20 +61,89 @@ function taskName(task: Assignment): string {
   return `${Number(month)}.${Number(day)}${task.kind}${suffix}`;
 }
 
-function StudentAssignments({ assignments }: { assignments: Assignment[] }) {
+function formatSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+function StudentTaskCard({ task, onComplete, canUpload = true }: { task: Assignment; onComplete: () => Promise<void>; canUpload?: boolean }) {
+  const [uploading, setUploading] = useState(false);
+  const [error, setError] = useState("");
+
+  async function upload(file: File | undefined) {
+    if (!file) return;
+    setError("");
+    if (!/\.(zip|rar|7z)$/i.test(file.name)) {
+      setError("仅支持 .zip、.rar、.7z 压缩包");
+      return;
+    }
+    if (file.size < 1 || file.size > 104857600) {
+      setError("压缩包大小必须在 1 B 到 100 MiB 之间");
+      return;
+    }
+    setUploading(true);
+    try {
+      const ticket = await request<{ uploadId: string; uploadUrl: string }>(
+        `/api/assignments/${task.id}/submission-uploads`,
+        {
+          method: "POST",
+          body: JSON.stringify({ originalFilename: file.name, fileSize: file.size }),
+        },
+      );
+      const uploaded = await fetch(ticket.uploadUrl, { method: "PUT", body: file });
+      if (!uploaded.ok) throw new Error("文件上传失败，请重试");
+      await request(`/api/submission-uploads/${ticket.uploadId}/complete`, { method: "POST", body: "{}" });
+      await onComplete();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "提交失败，请重试");
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  return (
+    <article className="student-task-card">
+      <div className="student-task-head">
+        <div>
+          <span className={`task-state ${task.submission ? "submitted" : "pending"}`}>{task.submission ? "已提交" : "待提交"}</span>
+          <h4>{taskName(task)}</h4>
+        </div>
+      </div>
+      <p className="student-deadline">截止 {new Date(task.dueAt).toLocaleString("zh-CN", { hour12: false })}</p>
+      <div className="submission-panel">
+        {task.submission ? <>
+          <span className="archive-mark">ARCHIVE</span>
+          <div><strong title={task.submission.originalFilename}>{task.submission.originalFilename}</strong><span>{formatSize(task.submission.fileSize)} · {new Date(task.submission.submittedAt).toLocaleString("zh-CN", { hour12: false })}</span></div>
+        </> : <p>请选择一个不超过 100 MiB 的压缩包。</p>}
+      </div>
+      {canUpload && <label className={`upload-button${uploading ? " disabled" : ""}`}>
+        {uploading ? "正在上传…" : task.submission ? "重新提交" : "选择压缩包"}
+        <input
+          type="file"
+          accept=".zip,.rar,.7z"
+          disabled={uploading}
+          onChange={(event) => void upload(event.currentTarget.files?.[0])}
+        />
+      </label>}
+      {error && <span className="upload-error" role="alert">{error}</span>}
+    </article>
+  );
+}
+
+function StudentAssignments({ assignments, onComplete }: { assignments: Assignment[]; onComplete: () => Promise<void> }) {
   const pending = assignments.filter((task) => task.bucket === "pending");
   const recent = assignments.filter((task) => task.bucket === "recent");
+  const submitted = pending.filter((task) => task.submission).length;
   return (
     <div className="student-tasks">
-      <section>
-        <p className="section-index">ASSIGNMENTS</p>
-        <h3>待提交任务</h3>
-        {pending.length ? pending.map((task) => <TaskLine key={task.id} task={task} />) : <p className="empty">当前没有待提交任务</p>}
+      <section className="current-tasks">
+        <div className="student-section-heading"><div><p className="section-index">CURRENT</p><h3>当前任务</h3></div><span>{pending.length} 项 · {submitted} 已交</span></div>
+        {pending.length ? <div className="student-task-list">{pending.map((task) => <StudentTaskCard key={task.id} task={task} onComplete={onComplete} />)}</div> : <p className="empty">当前没有进行中的任务。</p>}
       </section>
-      <section>
-        <p className="section-index">RECENT</p>
-        <h3>近期截止记录</h3>
-        {recent.length ? recent.map((task) => <TaskLine key={task.id} task={task} />) : <p className="empty">当前没有近期截止任务</p>}
+      <section className="recent-tasks">
+        <div className="student-section-heading"><div><p className="section-index">RECENT</p><h3>近期截止记录</h3></div><span>近 7 天</span></div>
+        {recent.length ? <div className="student-task-list compact">{recent.map((task) => <StudentTaskCard key={task.id} task={task} onComplete={onComplete} canUpload={false} />)}</div> : <p className="empty">当前没有近期截止任务。</p>}
       </section>
     </div>
   );
@@ -84,7 +158,7 @@ function TaskLine({ task, actions }: { task: Assignment; actions?: React.ReactNo
   );
 }
 
-export default function Assignments({ role }: { role: Role }) {
+export default function Assignments({ role, kindFilter }: { role: Role; kindFilter?: "练习" | "作业" }) {
   const isAdmin = role !== "student";
   const [students, setStudents] = useState<StudentOption[]>([]);
   const [assignments, setAssignments] = useState<Assignment[]>([]);
@@ -157,7 +231,7 @@ export default function Assignments({ role }: { role: Role }) {
     }
   }
 
-  if (!isAdmin) return <StudentAssignments assignments={assignments} />;
+  if (!isAdmin) return <StudentAssignments assignments={assignments.filter((task) => !kindFilter || task.kind === kindFilter)} onComplete={reloadAssignments} />;
 
   return (
     <div className="assignment-manager">

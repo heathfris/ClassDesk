@@ -10,6 +10,8 @@ type TestAccount = {
   role: "owner" | "teacher" | "student";
   identifier: string;
   displayName: string;
+  groupNumber?: number;
+  isGroupLeader?: boolean;
 };
 
 function mockApi(initialAccount: TestAccount | null, logoutFails = false) {
@@ -29,6 +31,25 @@ function mockApi(initialAccount: TestAccount | null, logoutFails = false) {
         }
         account = null;
         return Response.json({ ok: true });
+      }
+      if (url.endsWith("/api/assignments")) {
+        return Response.json({ assignments: [] });
+      }
+      if (url.endsWith("/api/assignment-options")) {
+        return Response.json({ students: [] });
+      }
+      if (url.endsWith("/api/group-submissions")) {
+        return Response.json({
+          groupNumber: 1,
+          assignments: [{
+            id: "assignment-1", assignedOn: "2026-09-14", kind: "练习",
+            dueAt: "2099-09-15T09:00:00.000Z",
+            members: [
+              { studentId: "student-1", name: "学生甲", submittedAt: "2026-09-14T01:00:00.000Z" },
+              { studentId: "student-2", name: "学生乙", submittedAt: null },
+            ],
+          }],
+        });
       }
       return Response.json({ error: "Not found" }, { status: 404 });
     }),
@@ -50,7 +71,7 @@ describe("ClassDesk role-aware shell", () => {
     expect(screen.getByRole("button", { name: "登录" })).not.toBeNull();
   });
 
-  it("shows the four administrator entry cards to the owner", async () => {
+  it("shows the owner workspace navigation", async () => {
     mockApi({
       id: "account-owner-local",
       role: "owner",
@@ -59,13 +80,13 @@ describe("ClassDesk role-aware shell", () => {
     });
     render(<App />);
 
-    expect(await screen.findByText("今日考勤")).not.toBeNull();
-    expect(screen.getByText("进行中的任务")).not.toBeNull();
-    expect(screen.getByText("快捷布置")).not.toBeNull();
-    expect(screen.getByText("最近请假")).not.toBeNull();
+    expect(await screen.findByRole("button", { name: "任务管理" })).not.toBeNull();
+    expect(screen.getByText("提交情况")).not.toBeNull();
+    expect(screen.getByText("今日考勤")).not.toBeNull();
+    expect(screen.getByText("操作日志")).not.toBeNull();
   });
 
-  it("shows the student task sections", async () => {
+  it("lets a student switch between exercise and homework workspaces", async () => {
     mockApi({
       id: "account-student-local",
       role: "student",
@@ -74,10 +95,28 @@ describe("ClassDesk role-aware shell", () => {
     });
     render(<App />);
 
-    expect(await screen.findByText("待提交")).not.toBeNull();
-    expect(screen.getByText("已提交")).not.toBeNull();
-    expect(screen.getByText("最近7天内已截止")).not.toBeNull();
-    expect(screen.getByText("修改密码")).not.toBeNull();
+    expect(await screen.findByRole("heading", { name: "练习" })).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "作业" }));
+    expect(await screen.findByRole("heading", { name: "作业" })).not.toBeNull();
+    expect(screen.getByText("当前任务")).not.toBeNull();
+    expect(screen.queryByText("任务管理")).toBeNull();
+  });
+
+  it("gives a group leader a read-only group submission workspace", async () => {
+    mockApi({
+      id: "account-leader-local",
+      role: "student",
+      identifier: "20230001",
+      displayName: "组长甲",
+      groupNumber: 1,
+      isGroupLeader: true,
+    });
+    render(<App />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "本组提交情况" }));
+    expect(await screen.findByText("学生乙")).not.toBeNull();
+    expect(screen.getByText("未交")).not.toBeNull();
+    expect(screen.queryByText(/\.zip|\.rar|\.7z/)).toBeNull();
   });
 
   it("returns to login after logout", async () => {
@@ -106,6 +145,6 @@ describe("ClassDesk role-aware shell", () => {
     fireEvent.click(await screen.findByRole("button", { name: "退出登录" }));
 
     expect((await screen.findByRole("alert")).textContent).toBe("退出失败，请重试");
-    expect(screen.getByText("今日考勤")).not.toBeNull();
+    expect(screen.getByRole("heading", { name: "任务管理" })).not.toBeNull();
   });
 });

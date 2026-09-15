@@ -43,3 +43,30 @@ INSERT OR IGNORE INTO assignment_targets (
 ) VALUES (
   'assignment-local-draft', 'student-local-001', '学生甲', 1
 );
+
+UPDATE students SET is_group_leader = 1 WHERE id = 'student-local-001';
+
+INSERT OR IGNORE INTO accounts (
+  id, role, identifier, email, student_number, display_name, password_hash
+) VALUES
+  ('account-student-local-002', 'student', '20230002', NULL, '20230002', '学生乙', 'pbkdf2_sha256$600000$ISIjJCUmJygpKissLS4vMA==$tBI7X2sajLMH5JKreIhYRKAFFRtR22t9ibS4B8m9z80='),
+  ('account-student-local-003', 'student', '20230003', NULL, '20230003', '学生丙', 'pbkdf2_sha256$600000$ISIjJCUmJygpKissLS4vMA==$tBI7X2sajLMH5JKreIhYRKAFFRtR22t9ibS4B8m9z80='),
+  ('account-student-local-004', 'student', '20230004', NULL, '20230004', '学生丁', 'pbkdf2_sha256$600000$ISIjJCUmJygpKissLS4vMA==$tBI7X2sajLMH5JKreIhYRKAFFRtR22t9ibS4B8m9z80='),
+  ('account-student-local-005', 'student', '20230005', NULL, '20230005', '学生戊', 'pbkdf2_sha256$600000$ISIjJCUmJygpKissLS4vMA==$tBI7X2sajLMH5JKreIhYRKAFFRtR22t9ibS4B8m9z80=');
+
+INSERT OR IGNORE INTO students (
+  id, account_id, gender, group_number, is_group_leader,
+  default_assignment_expected, exam_preparation, attendance_order
+) VALUES
+  ('student-local-002', 'account-student-local-002', 'unspecified', 1, 0, 1, 0, 2),
+  ('student-local-003', 'account-student-local-003', 'unspecified', 1, 0, 1, 0, 3),
+  ('student-local-004', 'account-student-local-004', 'unspecified', 1, 0, 1, 0, 4),
+  ('student-local-005', 'account-student-local-005', 'unspecified', 1, 0, 1, 0, 5);
+
+INSERT OR IGNORE INTO assignment_targets (
+  assignment_id, student_id, student_name_snapshot, group_number_snapshot
+) VALUES
+  ('assignment-local-draft', 'student-local-002', '学生乙', 1),
+  ('assignment-local-draft', 'student-local-003', '学生丙', 1),
+  ('assignment-local-draft', 'student-local-004', '学生丁', 1),
+  ('assignment-local-draft', 'student-local-005', '学生戊', 1);

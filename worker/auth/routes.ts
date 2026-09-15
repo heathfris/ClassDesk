@@ -22,6 +22,8 @@ interface AccountRow {
   identifier: string;
   display_name: string;
   password_hash: string;
+  group_number: number | null;
+  is_group_leader: number | null;
 }
 
 function accountJson(account: CurrentAccount) {
@@ -30,6 +32,10 @@ function accountJson(account: CurrentAccount) {
     role: account.role,
     identifier: account.identifier,
     displayName: account.displayName,
+    ...(account.role === "student" ? {
+      groupNumber: account.groupNumber,
+      isGroupLeader: account.isGroupLeader ?? false,
+    } : {}),
   };
 }
 
@@ -126,9 +132,12 @@ async function login(request: Request, env: Env): Promise<Response> {
   const identifier = requiredString(body, "identifier").toLowerCase();
   const password = requiredString(body, "password");
   const row = await env.DB.prepare(
-    `SELECT id, role, identifier, display_name, password_hash
+    `SELECT accounts.id, accounts.role, accounts.identifier,
+            accounts.display_name, accounts.password_hash,
+            students.group_number, students.is_group_leader
      FROM accounts
-     WHERE identifier = ?1 AND is_active = 1`,
+     LEFT JOIN students ON students.account_id = accounts.id
+     WHERE accounts.identifier = ?1 AND accounts.is_active = 1`,
   )
     .bind(identifier)
     .first<AccountRow>();
@@ -152,6 +161,10 @@ async function login(request: Request, env: Env): Promise<Response> {
     role: row.role,
     identifier: row.identifier,
     displayName: row.display_name,
+    ...(row.role === "student" ? {
+      groupNumber: row.group_number ?? undefined,
+      isGroupLeader: row.is_group_leader === 1,
+    } : {}),
   };
   const session = await createSession(env.DB, account, "auth.login");
   await env.DB.batch(session.statements);

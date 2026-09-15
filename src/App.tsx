@@ -2,27 +2,24 @@ import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 
 import Assignments from "./Assignments";
+import GroupSubmissions from "./GroupSubmissions";
 
 type Account = {
   id: string;
   role: "owner" | "teacher" | "student";
   identifier: string;
   displayName: string;
+  groupNumber?: number;
+  isGroupLeader?: boolean;
 };
 
-const adminEntries = [
-  ["考勤", "今日考勤", "开始上午或下午点名"],
-  ["任务", "进行中的任务", "查看当前收取进度"],
-  ["布置", "快捷布置", "创建练习或作业"],
-  ["请假", "最近请假", "查看近期请假记录"],
-];
+type WorkspaceView = "practice" | "homework" | "group" | "tasks";
 
-const studentEntries = [
-  ["01", "待提交", "查看需要提交的练习和作业"],
-  ["02", "已提交", "确认文件名、大小和提交时间"],
-  ["03", "最近7天内已截止", "查看近期任务记录"],
-  ["04", "修改密码", "更新你的登录密码"],
-];
+interface NavigationItem {
+  id: WorkspaceView | string;
+  label: string;
+  enabled: boolean;
+}
 
 async function api(path: string, init?: RequestInit) {
   const response = await fetch(path, {
@@ -81,35 +78,59 @@ function Login({ onLogin }: { onLogin: (account: Account) => void }) {
 
 function Dashboard({ account, onLogout, logoutError }: { account: Account; onLogout: () => void; logoutError: string }) {
   const isAdmin = account.role !== "student";
-  const entries = isAdmin ? adminEntries : studentEntries;
-  const [screen, setScreen] = useState<"home" | "assignments">("home");
-  const header = (
-    <header>
-      <a className="wordmark" href="/">ClassDesk</a>
-      <div className="account"><span>{account.displayName} · {isAdmin ? "管理员" : "学生"}</span><button className="text-button" onClick={onLogout}>退出登录</button></div>
-    </header>
-  );
-  if (screen === "assignments") {
-    return <main className="dashboard">{header}<button className="back-button" onClick={() => setScreen("home")}>← 返回首页</button><Assignments role={account.role} /></main>;
-  }
+  const [view, setView] = useState<WorkspaceView>(isAdmin ? "tasks" : "practice");
+  const studentItems: NavigationItem[] = [
+    { id: "practice", label: "练习", enabled: true },
+    { id: "homework", label: "作业", enabled: true },
+    ...(account.isGroupLeader ? [{ id: "group", label: "本组提交情况", enabled: true }] : []),
+  ];
+  const adminItems: NavigationItem[] = [
+    { id: "tasks", label: "任务管理", enabled: true },
+    { id: "submissions", label: "提交情况", enabled: false },
+    { id: "exports", label: "批量导出", enabled: false },
+    { id: "attendance", label: "今日考勤", enabled: false },
+    { id: "leave", label: "请假记录", enabled: false },
+    { id: "ledger", label: "完成率台账", enabled: false },
+    ...(account.role === "owner" ? [
+      { id: "students", label: "学生管理", enabled: false },
+      { id: "logs", label: "操作日志", enabled: false },
+    ] : []),
+  ];
+  const items = isAdmin ? adminItems : studentItems;
+  const currentLabel = items.find((item) => item.id === view)?.label ?? "工作台";
+  const roleLabel = account.role === "owner" ? "班长" : account.role === "teacher" ? "老师" : account.isGroupLeader ? `${account.groupNumber ?? ""}组组长` : "学生";
+
   return (
-    <main className="dashboard">
-      {header}
-      {logoutError && <p className="logout-error error" role="alert">{logoutError}</p>}
-      <section className="welcome">
-        <p className="section-index">{isAdmin ? "ADMIN DESK" : "STUDENT DESK"}</p>
-        <h2>{isAdmin ? "今天从哪里开始？" : "你的任务一目了然"}</h2>
-        <p className="muted">第一阶段基础入口 · 具体业务将在后续阶段接入</p>
+    <main className="workspace-shell">
+      <aside className="workspace-sidebar">
+        <div className="sidebar-brand"><strong>ClassDesk</strong><span>CLASS WORKSPACE</span></div>
+        <nav aria-label="工作台导航">
+          <p>工作区</p>
+          {items.map((item) => item.enabled ? (
+            <button key={item.id} type="button" className={view === item.id ? "active" : ""} aria-current={view === item.id ? "page" : undefined} onClick={() => setView(item.id as WorkspaceView)}>
+              <span>{item.label}</span>
+            </button>
+          ) : (
+            <div className="nav-pending" key={item.id}><span>{item.label}</span><small>后续</small></div>
+          ))}
+        </nav>
+        <div className="sidebar-account">
+          <span className="account-avatar">{account.displayName.slice(0, 1)}</span>
+          <div><strong>{account.displayName}</strong><span>{roleLabel}</span></div>
+          <button className="text-button" onClick={onLogout}>退出登录</button>
+        </div>
+      </aside>
+      <section className="workspace-content">
+        <header className="workspace-topbar">
+          <div><p>{isAdmin ? "ADMINISTRATION" : "COURSEWORK"}</p><h1>{currentLabel}</h1></div>
+          <span>{roleLabel}</span>
+        </header>
+        {logoutError && <p className="workspace-error error" role="alert">{logoutError}</p>}
+        {view === "practice" && <Assignments role="student" kindFilter="练习" />}
+        {view === "homework" && <Assignments role="student" kindFilter="作业" />}
+        {view === "tasks" && <Assignments role={account.role} />}
+        {view === "group" && <GroupSubmissions />}
       </section>
-      <section className="entry-grid">
-        {entries.map(([index, title, description]) => {
-          const content = <><span>{index}</span><h3>{title}</h3><p>{description}</p><b aria-hidden="true">↗</b></>;
-          return isAdmin && (title === "进行中的任务" || title === "快捷布置")
-            ? <button type="button" className="entry" key={title} onClick={() => setScreen("assignments")}>{content}</button>
-            : <article className="entry" key={title}>{content}</article>;
-        })}
-      </section>
-      {!isAdmin && <Assignments role="student" />}
     </main>
   );
 }

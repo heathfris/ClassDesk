@@ -1,6 +1,7 @@
 import { auditStatement } from "../auth/routes";
 import { getCurrentAccount, requireRole, type CurrentAccount } from "../auth/current-user";
 import { errorResponse, HttpError, readJsonObject, requireSameOrigin } from "../http";
+import { retentionEnd as submissionRetentionEnd } from "../submissions/domain";
 import {
   assignmentBucket,
   mergeTargetSnapshots,
@@ -23,6 +24,9 @@ interface AssignmentRow {
   trashed_at: string | null;
   recycle_until: string | null;
   expected_count?: number;
+  submission_original_filename?: string | null;
+  submission_file_size?: number | null;
+  submission_submitted_at?: string | null;
 }
 
 interface TargetRow {
@@ -31,6 +35,16 @@ interface TargetRow {
   student_number: string;
   group_number: number;
   default_expected: number;
+}
+
+interface GroupSubmissionRow {
+  assignment_id: string;
+  assigned_on: string;
+  kind: "练习" | "作业";
+  due_at: string;
+  student_id: string;
+  student_name: string;
+  submitted_at: string | null;
 }
 
 function assignmentJson(row: AssignmentRow) {
@@ -83,10 +97,17 @@ async function listAssignments(db: D1Database, account: CurrentAccount): Promise
   if (account.role === "student") {
     const cutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
     const { results } = await db.prepare(
-      `SELECT assignments.*, 1 AS expected_count
+      `SELECT assignments.*, 1 AS expected_count,
+              submissions.original_filename AS submission_original_filename,
+              submissions.file_size AS submission_file_size,
+              submissions.submitted_at AS submission_submitted_at
        FROM assignments
        JOIN assignment_targets ON assignment_targets.assignment_id = assignments.id
        JOIN students ON students.id = assignment_targets.student_id
+       LEFT JOIN submissions
+         ON submissions.assignment_id = assignments.id
+        AND submissions.student_id = students.id
+        AND submissions.deleted_at IS NULL
        WHERE students.account_id = ?1
          AND assignments.status = 'published'
          AND assignment_targets.is_expected = 1
@@ -96,6 +117,11 @@ async function listAssignments(db: D1Database, account: CurrentAccount): Promise
     return Response.json({ assignments: results.map((row) => ({
       ...assignmentJson(row),
       bucket: assignmentBucket(row.due_at),
+      submission: row.submission_original_filename == null ? null : {
+        originalFilename: row.submission_original_filename,
+        fileSize: row.submission_file_size,
+        submittedAt: row.submission_submitted_at,
+      },
     })) });
   }
 
@@ -109,6 +135,54 @@ async function listAssignments(db: D1Database, account: CurrentAccount): Promise
      ORDER BY assignments.created_at DESC`,
   ).bind(new Date().toISOString()).all<AssignmentRow>();
   return Response.json({ assignments: results.map(assignmentJson) });
+}
+
+async function groupSubmissions(db: D1Database, account: CurrentAccount): Promise<Response> {
+  if (account.role !== "student" || !account.isGroupLeader || !account.groupNumber) {
+    throw new HttpError(403, "只有组长可以查看本组提交情况");
+  }
+  const cutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+  const { results } = await db.prepare(
+    `SELECT assignments.id AS assignment_id, assignments.assigned_on,
+            assignments.kind, assignments.due_at,
+            assignment_targets.student_id,
+            assignment_targets.student_name_snapshot AS student_name,
+            submissions.submitted_at
+     FROM assignments
+     JOIN assignment_targets ON assignment_targets.assignment_id = assignments.id
+     JOIN students ON students.id = assignment_targets.student_id
+     LEFT JOIN submissions
+       ON submissions.assignment_id = assignments.id
+      AND submissions.student_id = assignment_targets.student_id
+     WHERE assignments.status = 'published'
+       AND assignments.due_at >= ?1
+       AND assignment_targets.group_number_snapshot = ?2
+       AND assignment_targets.is_expected = 1
+     ORDER BY assignments.due_at, students.attendance_order`,
+  ).bind(cutoff, account.groupNumber).all<GroupSubmissionRow>();
+  const assignments = new Map<string, {
+    id: string;
+    assignedOn: string;
+    kind: "练习" | "作业";
+    dueAt: string;
+    members: Array<{ studentId: string; name: string; submittedAt: string | null }>;
+  }>();
+  for (const row of results) {
+    const assignment = assignments.get(row.assignment_id) ?? {
+      id: row.assignment_id,
+      assignedOn: row.assigned_on,
+      kind: row.kind,
+      dueAt: row.due_at,
+      members: [],
+    };
+    assignment.members.push({
+      studentId: row.student_id,
+      name: row.student_name,
+      submittedAt: row.submitted_at,
+    });
+    assignments.set(row.assignment_id, assignment);
+  }
+  return Response.json({ groupNumber: account.groupNumber, assignments: [...assignments.values()] });
 }
 
 async function findAssignment(db: D1Database, id: string): Promise<AssignmentRow> {
@@ -289,6 +363,11 @@ async function updateAssignment(
               export_sequence = ?4, updated_by_account_id = ?5, updated_at = ?6
        WHERE id = ?7`,
     ).bind(input.assignedOn, input.kind, input.dueAt, exportSequence, account.id, now, id),
+    ...(input.dueAt === existing.due_at ? [] : [
+      db.prepare(
+        "UPDATE submissions SET expires_at = ?1 WHERE assignment_id = ?2 AND deleted_at IS NULL",
+      ).bind(submissionRetentionEnd(input.dueAt), id),
+    ]),
     ...(existing.published_at
       ? [
           db.prepare("UPDATE assignment_targets SET is_expected = 0 WHERE assignment_id = ?1").bind(id),
@@ -400,34 +479,40 @@ export async function handleAssignmentRoute(
   const { pathname } = new URL(request.url);
   const isOptions = pathname === "/api/assignment-options";
   const isCollection = pathname === "/api/assignments";
+  const isGroupSubmissions = pathname === "/api/group-submissions";
   const match = pathname.match(/^\/api\/assignments\/([^/]+)(?:\/(publish|trash|restore))?$/);
-  if (!isOptions && !isCollection && !pathname.startsWith("/api/assignments/")) return null;
-  if (!isOptions && !isCollection && !match) return Response.json({ error: "任务地址无效" }, { status: 404 });
+  if (!isOptions && !isCollection && !isGroupSubmissions && !pathname.startsWith("/api/assignments/")) return null;
+  if (!isOptions && !isCollection && !isGroupSubmissions && !match) return Response.json({ error: "任务地址无效" }, { status: 404 });
 
   try {
     if (request.method !== "GET") requireSameOrigin(request);
     const account = await accountFor(env.DB, request);
 
+    if (isGroupSubmissions) {
+      if (request.method !== "GET") return Response.json({ error: "请求方法无效" }, { status: 405 });
+      return await groupSubmissions(env.DB, account);
+    }
+
     if (isOptions) {
       if (request.method !== "GET") return Response.json({ error: "请求方法无效" }, { status: 405 });
       requireAdministrator(account);
-      return assignmentOptions(env.DB);
+      return await assignmentOptions(env.DB);
     }
-    if (isCollection && request.method === "GET") return listAssignments(env.DB, account);
+    if (isCollection && request.method === "GET") return await listAssignments(env.DB, account);
     if (isCollection && request.method === "POST") {
       requireAdministrator(account);
-      return createAssignment(env.DB, account, readAssignmentInput(await readJsonObject(request)));
+      return await createAssignment(env.DB, account, readAssignmentInput(await readJsonObject(request)));
     }
 
     if (!match) return Response.json({ error: "请求方法无效" }, { status: 405 });
     const [, id, rawAction] = match;
     const action = rawAction as "publish" | "trash" | "restore" | undefined;
     requireAdministrator(account);
-    if (!action && request.method === "GET") return assignmentDetail(env.DB, id);
+    if (!action && request.method === "GET") return await assignmentDetail(env.DB, id);
     if (!action && request.method === "PUT") {
-      return updateAssignment(env.DB, account, id, readAssignmentInput(await readJsonObject(request)));
+      return await updateAssignment(env.DB, account, id, readAssignmentInput(await readJsonObject(request)));
     }
-    if (action && request.method === "POST") return changeStatus(env.DB, account, id, action);
+    if (action && request.method === "POST") return await changeStatus(env.DB, account, id, action);
     return Response.json({ error: "请求方法无效" }, { status: 405 });
   } catch (error) {
     return errorResponse(error);
