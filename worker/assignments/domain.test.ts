@@ -13,6 +13,7 @@ const validInput = {
   assignedOn: "2026-09-14",
   kind: "练习",
   dueAt: "2026-09-14T09:00:00.000Z",
+  note: "请提交首页压缩包",
   targetStudentIds: ["student-local-001"],
 };
 
@@ -41,6 +42,13 @@ describe("assignment domain rules", () => {
       ...validInput,
       targetStudentIds: ["student-local-001", "student-local-001"],
     })).toThrowError(expect.objectContaining({ status: 400 }));
+  });
+
+  it("trims the optional note and rejects notes over 500 characters", () => {
+    expect(readAssignmentInput({ ...validInput, note: "  完成首页  " }).note).toBe("完成首页");
+    expect(() => readAssignmentInput({ ...validInput, note: "字".repeat(501) })).toThrowError(
+      expect.objectContaining({ status: 400 }),
+    );
   });
 
   it("keeps recycled data until both retention windows have passed", () => {

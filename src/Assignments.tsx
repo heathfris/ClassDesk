@@ -16,10 +16,12 @@ interface Assignment {
   id: string;
   assignedOn: string;
   kind: "练习" | "作业";
+  note: string;
   dueAt: string;
   status: AssignmentStatus;
   expectedCount: number;
   exportSequence?: number | null;
+  recycleUntil?: string | null;
   bucket?: "pending" | "recent" | "expired";
   targetStudentIds?: string[];
   submission?: {
@@ -111,6 +113,7 @@ function StudentTaskCard({ task, onComplete, canUpload = true }: { task: Assignm
         </div>
       </div>
       <p className="student-deadline">截止 {new Date(task.dueAt).toLocaleString("zh-CN", { hour12: false })}</p>
+      {task.note && <p className="task-note">{task.note}</p>}
       <div className="submission-panel">
         {task.submission ? <>
           <span className="archive-mark">ARCHIVE</span>
@@ -150,9 +153,15 @@ function StudentAssignments({ assignments, onComplete }: { assignments: Assignme
 }
 
 function TaskLine({ task, actions }: { task: Assignment; actions?: React.ReactNode }) {
+  const statusLabel = { draft: "草稿", published: "已发布", trashed: "回收站" }[task.status];
   return (
     <article className="task-line">
-      <div><strong>{taskName(task)}</strong><span>截止 {new Date(task.dueAt).toLocaleString("zh-CN", { hour12: false })}</span></div>
+      <div className="task-line-main">
+        <div><strong>{taskName(task)}</strong><span className={`admin-task-state ${task.status}`}>{statusLabel}</span></div>
+        <span>截止 {new Date(task.dueAt).toLocaleString("zh-CN", { hour12: false })}</span>
+        {task.note && <p className="task-note">{task.note}</p>}
+        {task.recycleUntil && <span>可恢复至 {new Date(task.recycleUntil).toLocaleString("zh-CN", { hour12: false })}</span>}
+      </div>
       <div className="task-meta"><span>{task.expectedCount} 人应交</span>{actions}</div>
     </article>
   );
@@ -166,7 +175,9 @@ export default function Assignments({ role, kindFilter }: { role: Role; kindFilt
   const [assignedOn, setAssignedOn] = useState(localDate());
   const [kind, setKind] = useState<"练习" | "作业">("练习");
   const [dueAt, setDueAt] = useState(defaultDeadline());
+  const [note, setNote] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [listTab, setListTab] = useState<"active" | "trash">("active");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
@@ -196,7 +207,7 @@ export default function Assignments({ role, kindFilter }: { role: Role; kindFilt
     try {
       await request(editingId ? `/api/assignments/${editingId}` : "/api/assignments", {
         method: editingId ? "PUT" : "POST",
-        body: JSON.stringify({ assignedOn, kind, dueAt: new Date(dueAt).toISOString(), targetStudentIds: selected }),
+        body: JSON.stringify({ assignedOn, kind, dueAt: new Date(dueAt).toISOString(), note, targetStudentIds: selected }),
       });
       setEditingId(null);
       setMessage(editingId ? "任务已更新" : "草稿已保存");
@@ -215,6 +226,7 @@ export default function Assignments({ role, kindFilter }: { role: Role; kindFilt
       const due = new Date(assignment.dueAt);
       const offset = due.getTimezoneOffset() * 60_000;
       setDueAt(new Date(due.getTime() - offset).toISOString().slice(0, 16));
+      setNote(assignment.note ?? "");
       setSelected(assignment.targetStudentIds ?? []);
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (reason) {
@@ -231,7 +243,21 @@ export default function Assignments({ role, kindFilter }: { role: Role; kindFilt
     }
   }
 
+  async function permanentlyDelete(id: string) {
+    if (!window.confirm("永久删除后无法恢复，确定继续？")) return;
+    try {
+      await request(`/api/assignments/${id}`, { method: "DELETE" });
+      await reloadAssignments();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "永久删除失败");
+    }
+  }
+
   if (!isAdmin) return <StudentAssignments assignments={assignments.filter((task) => !kindFilter || task.kind === kindFilter)} onComplete={reloadAssignments} />;
+
+  const activeCount = assignments.filter((task) => task.status !== "trashed").length;
+  const trashCount = assignments.length - activeCount;
+  const visibleAssignments = assignments.filter((task) => listTab === "trash" ? task.status === "trashed" : task.status !== "trashed");
 
   return (
     <div className="assignment-manager">
@@ -244,6 +270,7 @@ export default function Assignments({ role, kindFilter }: { role: Role; kindFilt
             <label>类型标签<select value={kind} onChange={(event) => setKind(event.target.value as "练习" | "作业")}><option>练习</option><option>作业</option></select></label>
             <label>截止时间<input type="datetime-local" value={dueAt} onChange={(event) => setDueAt(event.target.value)} required /></label>
           </div>
+          <label className="assignment-note">备注（学生可见）<textarea maxLength={500} rows={3} value={note} onChange={(event) => setNote(event.target.value)} placeholder="例如：完成首页设计并提交压缩包" /></label>
           <fieldset>
             <legend>应交名单 <span>{selected.length} / {students.length}</span></legend>
             <div className="roster-grid">
@@ -266,16 +293,21 @@ export default function Assignments({ role, kindFilter }: { role: Role; kindFilt
 
       <section className="assignment-list">
         <div className="list-heading"><div><p className="section-index">TASK RECORDS</p><h2>任务记录</h2></div><span>{assignments.length} 项</span></div>
-        {assignments.length ? assignments.map((task) => (
+        <div className="assignment-tabs" role="tablist" aria-label="任务记录分类">
+          <button type="button" role="tab" aria-selected={listTab === "active"} onClick={() => setListTab("active")}>任务 {activeCount}</button>
+          <button type="button" role="tab" aria-selected={listTab === "trash"} onClick={() => setListTab("trash")}>回收站 {trashCount}</button>
+        </div>
+        {visibleAssignments.length ? visibleAssignments.map((task) => (
           <TaskLine key={task.id} task={task} actions={
             <div className="task-actions">
               {task.status !== "trashed" && <button type="button" onClick={() => edit(task.id)}>编辑</button>}
               {task.status === "draft" && <button type="button" onClick={() => act(task.id, "publish")}>发布</button>}
               {task.status !== "trashed" && <button type="button" onClick={() => act(task.id, "trash")}>移入回收站</button>}
               {task.status === "trashed" && <button type="button" onClick={() => act(task.id, "restore")}>恢复</button>}
+              {task.status === "trashed" && <button type="button" className="danger" onClick={() => void permanentlyDelete(task.id)}>永久删除</button>}
             </div>
           } />
-        )) : <p className="empty">还没有任务，先保存一份草稿。</p>}
+        )) : <p className="empty">{listTab === "trash" ? "回收站为空。" : "还没有任务，先保存一份草稿。"}</p>}
       </section>
     </div>
   );

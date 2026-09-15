@@ -29,8 +29,10 @@ function mockApi(status: "draft" | "published" | "trashed" = "draft") {
         id: "assignment-local",
         assignedOn: "2026-09-14",
         kind: "练习",
+        note: "请提交首页压缩包",
         dueAt: "2026-09-15T09:00:00.000Z",
         status,
+        recycleUntil: status === "trashed" ? "2026-09-20T09:00:00.000Z" : null,
         expectedCount: 1,
         bucket: "pending",
       }] });
@@ -81,7 +83,31 @@ describe("assignment screens", () => {
 
     mockApi("trashed");
     render(<Assignments role="owner" />);
+    fireEvent.click(await screen.findByRole("tab", { name: /回收站/ }));
     expect(await screen.findByRole("button", { name: "恢复" })).not.toBeNull();
+  });
+
+  it("labels task state and shows the recycle recovery deadline", async () => {
+    mockApi("trashed");
+    render(<Assignments role="owner" />);
+
+    fireEvent.click(await screen.findByRole("tab", { name: /回收站/ }));
+    expect(await screen.findByText("回收站")).not.toBeNull();
+    expect(screen.getByText(/可恢复至/).textContent).toContain("2026");
+  });
+
+  it("keeps recycled tasks in a separate tab and can permanently delete them", async () => {
+    const requests = mockApi("trashed");
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    render(<Assignments role="owner" />);
+
+    fireEvent.click(await screen.findByRole("tab", { name: /回收站/ }));
+    expect(screen.getByText("请提交首页压缩包")).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "永久删除" }));
+
+    await waitFor(() => expect(requests.some((request) =>
+      request.method === "DELETE" && request.url.endsWith("/api/assignments/assignment-local"),
+    )).toBe(true));
   });
 
   it("shows targeted tasks to students without administrator controls", async () => {
@@ -89,6 +115,7 @@ describe("assignment screens", () => {
     render(<Assignments role="student" />);
     expect(await screen.findByText("当前任务")).not.toBeNull();
     expect(screen.getByText("9.14练习")).not.toBeNull();
+    expect(screen.getByText("请提交首页压缩包")).not.toBeNull();
     expect(screen.queryByRole("button", { name: "保存草稿" })).toBeNull();
     expect(screen.queryByText("应交名单")).toBeNull();
   });

@@ -6,6 +6,7 @@ export interface AssignmentInput {
   assignedOn: string;
   kind: AssignmentKind;
   dueAt: string;
+  note: string;
   targetStudentIds: string[];
 }
 
@@ -30,6 +31,9 @@ export function readAssignmentInput(body: Record<string, unknown>): AssignmentIn
   const due = typeof dueAt === "string" ? new Date(dueAt) : new Date(Number.NaN);
   if (Number.isNaN(due.getTime())) throw new HttpError(400, "截止时间无效");
 
+  const note = typeof body.note === "string" ? body.note.trim() : "";
+  if (note.length > 500) throw new HttpError(400, "备注不能超过 500 个字符");
+
   if (!Array.isArray(targetStudentIds) || targetStudentIds.length === 0) {
     throw new HttpError(400, "应交名单不能为空");
   }
@@ -38,7 +42,7 @@ export function readAssignmentInput(body: Record<string, unknown>): AssignmentIn
     throw new HttpError(400, "应交名单包含无效或重复学生");
   }
 
-  return { assignedOn, kind, dueAt: due.toISOString(), targetStudentIds: targets };
+  return { assignedOn, kind, dueAt: due.toISOString(), note, targetStudentIds: targets };
 }
 
 export function recycleUntil(dueAt: string, trashedAt: string): string {

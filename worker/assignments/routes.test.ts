@@ -54,6 +54,46 @@ describe("assignment route boundaries", () => {
     expect(response?.status).toBe(404);
   });
 
+  it("permanently hides only a recycled task and records the change", async () => {
+    const statements: Array<{ sql: string; args: unknown[] }> = [];
+    const db = {
+      prepare: (sql: string) => {
+        const item = { sql, args: [] as unknown[] };
+        statements.push(item);
+        return {
+          bind(...args: unknown[]) { item.args = args; return this; },
+          first() {
+            if (sql.includes("FROM sessions")) return Promise.resolve({
+              id: "admin-1", role: "owner", identifier: "owner@test",
+              display_name: "班长", session_id: "session-1",
+            });
+            if (sql.includes("FROM assignments WHERE id")) return Promise.resolve({
+              id: "assignment-1", assigned_on: "2026-09-14", kind: "练习", note: "任务详情",
+              due_at: "2026-09-15T09:00:00.000Z", status: "trashed", export_sequence: null,
+              published_at: null, trashed_at: "2026-09-15T10:00:00.000Z",
+              recycle_until: "2026-09-20T10:00:00.000Z", deleted_at: null,
+            });
+            return Promise.resolve(null);
+          },
+          all() { return Promise.resolve({ results: [] }); },
+          run() { return Promise.resolve({ success: true }); },
+        };
+      },
+      batch: () => Promise.resolve([]),
+    } as unknown as D1Database;
+
+    const response = await handleAssignmentRoute(new Request(
+      "https://classdesk.test/api/assignments/assignment-1",
+      {
+        method: "DELETE",
+        headers: { Origin: "https://classdesk.test", Cookie: "classdesk_session=admin-token" },
+      },
+    ), { DB: db } as Env);
+
+    expect(response?.status).toBe(200);
+    expect(statements.some(({ sql }) => sql.includes("UPDATE assignments SET deleted_at"))).toBe(true);
+  });
+
   it("returns nullable current submission metadata to a student", async () => {
     const rows = [
       {

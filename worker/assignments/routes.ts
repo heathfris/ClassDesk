@@ -17,12 +17,14 @@ interface AssignmentRow {
   id: string;
   assigned_on: string;
   kind: "练习" | "作业";
+  note: string;
   due_at: string;
   status: "draft" | "published" | "trashed";
   export_sequence: number | null;
   published_at: string | null;
   trashed_at: string | null;
   recycle_until: string | null;
+  deleted_at: string | null;
   expected_count?: number;
   submission_original_filename?: string | null;
   submission_file_size?: number | null;
@@ -52,12 +54,14 @@ function assignmentJson(row: AssignmentRow) {
     id: row.id,
     assignedOn: row.assigned_on,
     kind: row.kind,
+    note: row.note,
     dueAt: row.due_at,
     status: row.status,
     exportSequence: row.export_sequence,
     publishedAt: row.published_at,
     trashedAt: row.trashed_at,
     recycleUntil: row.recycle_until,
+    deletedAt: row.deleted_at,
     expectedCount: row.expected_count ?? 0,
   };
 }
@@ -131,7 +135,7 @@ async function listAssignments(db: D1Database, account: CurrentAccount): Promise
              WHERE assignment_targets.assignment_id = assignments.id
                AND assignment_targets.is_expected = 1) AS expected_count
      FROM assignments
-     WHERE status <> 'trashed' OR recycle_until > ?1
+     WHERE deleted_at IS NULL AND (status <> 'trashed' OR recycle_until > ?1)
      ORDER BY assignments.created_at DESC`,
   ).bind(new Date().toISOString()).all<AssignmentRow>();
   return Response.json({ assignments: results.map(assignmentJson) });
@@ -191,7 +195,7 @@ async function findAssignment(db: D1Database, id: string): Promise<AssignmentRow
             (SELECT COUNT(*) FROM assignment_targets
              WHERE assignment_targets.assignment_id = assignments.id
                AND assignment_targets.is_expected = 1) AS expected_count
-     FROM assignments WHERE id = ?1`,
+     FROM assignments WHERE id = ?1 AND deleted_at IS NULL`,
   ).bind(id).first<AssignmentRow>();
   if (!row) throw new HttpError(404, "任务不存在");
   return row;
@@ -254,6 +258,7 @@ function inputJson(input: AssignmentInput) {
     assignedOn: input.assignedOn,
     kind: input.kind,
     dueAt: input.dueAt,
+    note: input.note,
     targetStudentIds: input.targetStudentIds,
   };
 }
@@ -281,9 +286,9 @@ async function createAssignment(
   await db.batch([
     db.prepare(
       `INSERT INTO assignments (
-         id, assigned_on, kind, due_at, created_by_account_id, updated_by_account_id
-       ) VALUES (?1, ?2, ?3, ?4, ?5, ?5)`,
-    ).bind(id, input.assignedOn, input.kind, input.dueAt, account.id),
+         id, assigned_on, kind, due_at, note, created_by_account_id, updated_by_account_id
+       ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)`,
+    ).bind(id, input.assignedOn, input.kind, input.dueAt, input.note, account.id),
     ...targetInserts(db, id, targets),
     auditStatement(db, {
       actorId: account.id,
@@ -299,12 +304,14 @@ async function createAssignment(
           id,
           assigned_on: input.assignedOn,
           kind: input.kind,
+          note: input.note,
           due_at: input.dueAt,
           status: "draft",
           export_sequence: null,
           published_at: null,
           trashed_at: null,
           recycle_until: null,
+          deleted_at: null,
         }, targets).targets,
       },
     }),
@@ -359,10 +366,10 @@ async function updateAssignment(
   const now = new Date().toISOString();
   await db.batch([
     db.prepare(
-      `UPDATE assignments SET assigned_on = ?1, kind = ?2, due_at = ?3,
-              export_sequence = ?4, updated_by_account_id = ?5, updated_at = ?6
-       WHERE id = ?7`,
-    ).bind(input.assignedOn, input.kind, input.dueAt, exportSequence, account.id, now, id),
+      `UPDATE assignments SET assigned_on = ?1, kind = ?2, due_at = ?3, note = ?4,
+              export_sequence = ?5, updated_by_account_id = ?6, updated_at = ?7
+       WHERE id = ?8`,
+    ).bind(input.assignedOn, input.kind, input.dueAt, input.note, exportSequence, account.id, now, id),
     ...(input.dueAt === existing.due_at ? [] : [
       db.prepare(
         "UPDATE submissions SET expires_at = ?1 WHERE assignment_id = ?2 AND deleted_at IS NULL",
@@ -472,6 +479,33 @@ async function changeStatus(
   return assignmentDetail(db, id);
 }
 
+async function permanentlyDelete(
+  db: D1Database,
+  account: CurrentAccount,
+  id: string,
+): Promise<Response> {
+  const existing = await findAssignment(db, id);
+  if (existing.status !== "trashed") throw new HttpError(409, "只有回收站中的任务可以永久删除");
+  const before = auditSnapshot(existing, await existingSnapshots(db, id));
+  const now = new Date().toISOString();
+  await db.batch([
+    db.prepare(
+      `UPDATE assignments SET deleted_at = ?1, updated_by_account_id = ?2, updated_at = ?1
+       WHERE id = ?3 AND status = 'trashed' AND deleted_at IS NULL`,
+    ).bind(now, account.id, id),
+    auditStatement(db, {
+      actorId: account.id,
+      action: "assignment.delete",
+      targetType: "assignment",
+      targetId: id,
+      result: "success",
+      before,
+      after: { ...before, deletedAt: now },
+    }),
+  ]);
+  return Response.json({ ok: true });
+}
+
 export async function handleAssignmentRoute(
   request: Request,
   env: Env,
@@ -512,6 +546,7 @@ export async function handleAssignmentRoute(
     if (!action && request.method === "PUT") {
       return await updateAssignment(env.DB, account, id, readAssignmentInput(await readJsonObject(request)));
     }
+    if (!action && request.method === "DELETE") return await permanentlyDelete(env.DB, account, id);
     if (action && request.method === "POST") return await changeStatus(env.DB, account, id, action);
     return Response.json({ error: "请求方法无效" }, { status: 405 });
   } catch (error) {
