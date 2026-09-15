@@ -9,17 +9,17 @@ INSERT OR IGNORE INTO accounts (
   (
     'account-owner-local', 'owner', 'owner@classdesk.test',
     'owner@classdesk.test', NULL, '本地班长',
-    'pbkdf2_sha256$600000$AQIDBAUGBwgJCgsMDQ4PEA==$6WVyNkH/eX44IxywbRwfjETDnSez1nu2dQ4wDP3+oWA='
+    'pbkdf2_sha256$100000$AQIDBAUGBwgJCgsMDQ4PEA==$3w+Zx+rvyNW2SGDzsT/F+T2agV9Z1ePCxdBFDnpqnBE='
   ),
   (
     'account-teacher-local', 'teacher', 'teacher@classdesk.test',
     'teacher@classdesk.test', NULL, '本地老师',
-    'pbkdf2_sha256$600000$ERITFBUWFxgZGhscHR4fIA==$Z42jxwNLDv2eSpPQT1da/q3dKCM2x5m2CKEpONRzqd0='
+    'pbkdf2_sha256$100000$ERITFBUWFxgZGhscHR4fIA==$iK4skAkChtabqmgJ5cD+vR2L2tnz3LuYFUoRlDycG+A='
   ),
   (
     'account-student-local', 'student', '20230001',
     NULL, '20230001', '学生甲',
-    'pbkdf2_sha256$600000$ISIjJCUmJygpKissLS4vMA==$tBI7X2sajLMH5JKreIhYRKAFFRtR22t9ibS4B8m9z80='
+    'pbkdf2_sha256$100000$ISIjJCUmJygpKissLS4vMA==$ufCKgNr84Po67/uNvdx9X7vaDNsQekMCKOmoDhC+K7c='
   );
 
 INSERT OR IGNORE INTO students (
@@ -49,10 +49,10 @@ UPDATE students SET is_group_leader = 1 WHERE id = 'student-local-001';
 INSERT OR IGNORE INTO accounts (
   id, role, identifier, email, student_number, display_name, password_hash
 ) VALUES
-  ('account-student-local-002', 'student', '20230002', NULL, '20230002', '学生乙', 'pbkdf2_sha256$600000$ISIjJCUmJygpKissLS4vMA==$tBI7X2sajLMH5JKreIhYRKAFFRtR22t9ibS4B8m9z80='),
-  ('account-student-local-003', 'student', '20230003', NULL, '20230003', '学生丙', 'pbkdf2_sha256$600000$ISIjJCUmJygpKissLS4vMA==$tBI7X2sajLMH5JKreIhYRKAFFRtR22t9ibS4B8m9z80='),
-  ('account-student-local-004', 'student', '20230004', NULL, '20230004', '学生丁', 'pbkdf2_sha256$600000$ISIjJCUmJygpKissLS4vMA==$tBI7X2sajLMH5JKreIhYRKAFFRtR22t9ibS4B8m9z80='),
-  ('account-student-local-005', 'student', '20230005', NULL, '20230005', '学生戊', 'pbkdf2_sha256$600000$ISIjJCUmJygpKissLS4vMA==$tBI7X2sajLMH5JKreIhYRKAFFRtR22t9ibS4B8m9z80=');
+  ('account-student-local-002', 'student', '20230002', NULL, '20230002', '学生乙', 'pbkdf2_sha256$100000$ISIjJCUmJygpKissLS4vMA==$ufCKgNr84Po67/uNvdx9X7vaDNsQekMCKOmoDhC+K7c='),
+  ('account-student-local-003', 'student', '20230003', NULL, '20230003', '学生丙', 'pbkdf2_sha256$100000$ISIjJCUmJygpKissLS4vMA==$ufCKgNr84Po67/uNvdx9X7vaDNsQekMCKOmoDhC+K7c='),
+  ('account-student-local-004', 'student', '20230004', NULL, '20230004', '学生丁', 'pbkdf2_sha256$100000$ISIjJCUmJygpKissLS4vMA==$ufCKgNr84Po67/uNvdx9X7vaDNsQekMCKOmoDhC+K7c='),
+  ('account-student-local-005', 'student', '20230005', NULL, '20230005', '学生戊', 'pbkdf2_sha256$100000$ISIjJCUmJygpKissLS4vMA==$ufCKgNr84Po67/uNvdx9X7vaDNsQekMCKOmoDhC+K7c=');
 
 INSERT OR IGNORE INTO students (
   id, account_id, gender, group_number, is_group_leader,
@@ -70,3 +70,21 @@ INSERT OR IGNORE INTO assignment_targets (
   ('assignment-local-draft', 'student-local-003', '学生丙', 1),
   ('assignment-local-draft', 'student-local-004', '学生丁', 1),
   ('assignment-local-draft', 'student-local-005', '学生戊', 1);
+
+UPDATE accounts
+SET password_hash = 'pbkdf2_sha256$100000$AQIDBAUGBwgJCgsMDQ4PEA==$3w+Zx+rvyNW2SGDzsT/F+T2agV9Z1ePCxdBFDnpqnBE='
+WHERE id = 'account-owner-local';
+
+UPDATE accounts
+SET password_hash = 'pbkdf2_sha256$100000$ERITFBUWFxgZGhscHR4fIA==$iK4skAkChtabqmgJ5cD+vR2L2tnz3LuYFUoRlDycG+A='
+WHERE id = 'account-teacher-local';
+
+UPDATE accounts
+SET password_hash = 'pbkdf2_sha256$100000$ISIjJCUmJygpKissLS4vMA==$ufCKgNr84Po67/uNvdx9X7vaDNsQekMCKOmoDhC+K7c='
+WHERE id IN (
+  'account-student-local',
+  'account-student-local-002',
+  'account-student-local-003',
+  'account-student-local-004',
+  'account-student-local-005'
+);

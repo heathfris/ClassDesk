@@ -3,9 +3,15 @@ import { describe, expect, it } from "vitest";
 import { hashPassword, verifyPassword } from "./password";
 
 const INITIAL_PASSWORD_HASH =
-  "pbkdf2_sha256$600000$ISIjJCUmJygpKissLS4vMA==$tBI7X2sajLMH5JKreIhYRKAFFRtR22t9ibS4B8m9z80=";
+  "pbkdf2_sha256$100000$ISIjJCUmJygpKissLS4vMA==$ufCKgNr84Po67/uNvdx9X7vaDNsQekMCKOmoDhC+K7c=";
 
 describe("password hashing", () => {
+  it("uses an iteration count supported by Cloudflare Workers", async () => {
+    const encoded = await hashPassword("correct-horse-battery-staple");
+
+    expect(encoded.split("$")[1]).toBe("100000");
+  });
+
   it("verifies the right password and rejects the wrong one", async () => {
     const encoded = await hashPassword("correct-horse-battery-staple");
 

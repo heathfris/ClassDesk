@@ -14,7 +14,7 @@ import {
 } from "../http";
 
 const DUMMY_PASSWORD_HASH =
-  "pbkdf2_sha256$600000$AQIDBAUGBwgJCgsMDQ4PEA==$6WVyNkH/eX44IxywbRwfjETDnSez1nu2dQ4wDP3+oWA=";
+  "pbkdf2_sha256$100000$AQIDBAUGBwgJCgsMDQ4PEA==$3w+Zx+rvyNW2SGDzsT/F+T2agV9Z1ePCxdBFDnpqnBE=";
 
 interface AccountRow {
   id: string;
