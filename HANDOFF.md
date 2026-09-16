@@ -20,7 +20,7 @@ ClassDesk 是潍坊学院 2023 级数字媒体技术班实训期间的单班级�
 ## 部署与历史边界
 
 - Cloudflare 的一个 Worker + Static Assets + D1 + 私有 R2 + Cron 是现役架构；正式入口为 `classdesk.date`，`workers.dev` 仅为海外回退。
-- WorkBuddy 的云端验收是外部交接证据；当前收口未独立验证云端，也没有完成 V1 全量验收。
+- WorkBuddy 的云端验收已由项目负责人确认可信；本轮收口未重复云端验证，且不代表 V1 全量验收完成。
 - 腾讯云迁移已中止，只保存在 `codex/archive/tencent-cloudbase-migration` 历史归档，不得合入 `main`。
 - 本任务未授权删除、变更或部署腾讯云或 Cloudflare 的任何云资源；也未授权 commit、merge、push。
 
