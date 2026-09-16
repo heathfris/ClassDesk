@@ -54,7 +54,10 @@ interface GroupSubmissionRow {
 
 interface AdministratorSubmissionRow extends GroupSubmissionRow {
   group_number: number;
+  submission_id: string | null;
 }
+
+interface ExportRow { id: string; student_name: string; group_number: number; file_extension: string }
 
 function assignmentJson(row: AssignmentRow) {
   return {
@@ -112,7 +115,7 @@ async function assignmentOptions(db: D1Database): Promise<Response> {
 
 async function listAssignments(db: D1Database, account: CurrentAccount): Promise<Response> {
   if (account.role === "student") {
-    const cutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+    const cutoff = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString();
     const { results } = await db.prepare(
       `SELECT assignments.*, 1 AS expected_count,
               submissions.original_filename AS submission_original_filename,
@@ -158,24 +161,24 @@ async function groupSubmissions(db: D1Database, account: CurrentAccount): Promis
   if (account.role !== "student" || !account.isGroupLeader || !account.groupNumber) {
     throw new HttpError(403, "只有组长可以查看本组提交情况");
   }
-  const cutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+  const cutoff = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString();
   const { results } = await db.prepare(
     `SELECT assignments.id AS assignment_id, assignments.title, assignments.assigned_on,
             assignments.kind, assignments.due_at, assignments.export_sequence,
             assignment_targets.student_id,
             assignment_targets.student_name_snapshot AS student_name,
-            submissions.submitted_at
+            submissions.id AS submission_id, submissions.submitted_at
      FROM assignments
      JOIN assignment_targets ON assignment_targets.assignment_id = assignments.id
      JOIN students ON students.id = assignment_targets.student_id
      LEFT JOIN submissions
        ON submissions.assignment_id = assignments.id
       AND submissions.student_id = assignment_targets.student_id
-     WHERE assignments.status = 'published'
+     WHERE (assignments.status = 'published' OR (assignments.status = 'trashed' AND assignments.recycle_until > ?1))
        AND assignments.due_at >= ?1
        AND assignment_targets.group_number_snapshot = ?2
        AND assignment_targets.is_expected = 1
-     ORDER BY assignments.due_at, students.attendance_order`,
+     ORDER BY assignments.due_at DESC, students.attendance_order`,
   ).bind(cutoff, account.groupNumber).all<GroupSubmissionRow>();
   const assignments = new Map<string, {
     id: string;
@@ -228,7 +231,7 @@ async function administratorSubmissions(db: D1Database): Promise<Response> {
     assignedOn: string;
     kind: "练习" | "作业";
     dueAt: string;
-    groups: Map<number, Array<{ studentId: string; name: string; submittedAt: string | null }>>;
+    groups: Map<number, Array<{ studentId: string; name: string; submittedAt: string | null; submissionId: string | null }>>;
   }>();
   for (const row of results) {
     const assignment = assignments.get(row.assignment_id) ?? {
@@ -240,7 +243,7 @@ async function administratorSubmissions(db: D1Database): Promise<Response> {
       groups: new Map(),
     };
     const members = assignment.groups.get(row.group_number) ?? [];
-    members.push({ studentId: row.student_id, name: row.student_name, submittedAt: row.submitted_at });
+    members.push({ studentId: row.student_id, name: row.student_name, submittedAt: row.submitted_at, submissionId: row.submission_id });
     assignment.groups.set(row.group_number, members);
     assignments.set(row.assignment_id, assignment);
   }
@@ -249,6 +252,31 @@ async function administratorSubmissions(db: D1Database): Promise<Response> {
     groups: [...assignment.groups].sort(([left], [right]) => left - right)
       .map(([groupNumber, members]) => ({ groupNumber, members })),
   })) });
+}
+
+async function exportManifest(db: D1Database, id: string, input: Record<string, unknown>): Promise<Response> {
+  const assignment = await findAssignment(db, id);
+  const now = new Date().toISOString();
+  if (assignment.status !== "published" && !(assignment.status === "trashed" && (assignment.recycle_until ?? "") > now)) throw new HttpError(409, "任务当前不可导出");
+  const rootDirectory = defaultTitle(assignment.assigned_on, assignment.kind, assignment.export_sequence);
+  const taskDate = rootDirectory.match(/^\d+\.\d+/)?.[0] ?? rootDirectory;
+  const sequence = assignment.export_sequence && assignment.export_sequence > 1 ? String(assignment.export_sequence) : "";
+  const variables = { taskName: rootDirectory, taskDate, taskType: assignment.kind, sequence };
+  const archiveFilename = renderTemplate(input.archiveNameTemplate ?? "{taskName}.zip", variables, ".zip");
+  const { results } = await db.prepare(
+    `SELECT submissions.id, assignment_targets.student_name_snapshot AS student_name,
+            assignment_targets.group_number_snapshot AS group_number, submissions.file_extension
+     FROM submissions JOIN assignment_targets ON assignment_targets.assignment_id = submissions.assignment_id
+       AND assignment_targets.student_id = submissions.student_id
+     WHERE submissions.assignment_id = ?1 AND submissions.deleted_at IS NULL ORDER BY group_number, student_name`,
+  ).bind(id).all<ExportRow>();
+  return Response.json({
+    archiveFilename, rootDirectory,
+    entries: results.map((row) => {
+      const groupName = `${["零", "一", "二", "三", "四", "五", "六"][row.group_number]}组`;
+      return { submissionId: row.id, groupDirectory: renderTemplate(input.groupDirectoryTemplate ?? "{groupName}", { ...variables, groupName }), exportFilename: `${taskDate}-${row.student_name}-${assignment.kind}${sequence}.${row.file_extension}` };
+    }),
+  });
 }
 
 async function findAssignment(db: D1Database, id: string): Promise<AssignmentRow> {
@@ -390,7 +418,10 @@ async function updateAssignment(
   input: AssignmentInput,
 ): Promise<Response> {
   const existing = await findAssignment(db, id);
-  if (existing.status === "trashed") throw new HttpError(409, "请先恢复任务再编辑");
+  const restoring = existing.status === "trashed";
+  if (restoring && existing.recycle_until && existing.recycle_until <= new Date().toISOString()) {
+    throw new HttpError(410, "任务已超过恢复期限");
+  }
   const storedSnapshots = await existingSnapshots(db, id);
   const oldSnapshots = existing.published_at ? storedSnapshots : [];
   const oldIds = new Set(oldSnapshots.map((target) => target.id));
@@ -425,15 +456,25 @@ async function updateAssignment(
     ...before,
     ...inputJson(input),
     exportSequence,
+    ...(restoring ? {
+      status: existing.published_at ? "published" : "draft",
+      trashedAt: null,
+      recycleUntil: null,
+    } : {}),
     targets: auditSnapshot(existing, history).targets,
   };
   const now = new Date().toISOString();
   await db.batch([
     db.prepare(
       `UPDATE assignments SET title = ?1, assigned_on = ?2, kind = ?3, due_at = ?4, note = ?5,
-              export_sequence = ?6, updated_by_account_id = ?7, updated_at = ?8
-       WHERE id = ?9`,
-    ).bind(input.title, input.assignedOn, input.kind, input.dueAt, input.note, exportSequence, account.id, now, id),
+              export_sequence = ?6${restoring ? ", status = ?7, trashed_at = NULL, recycle_until = NULL" : ""},
+              updated_by_account_id = ?${restoring ? "8" : "7"}, updated_at = ?${restoring ? "9" : "8"}
+       WHERE id = ?${restoring ? "10" : "9"}`,
+    ).bind(
+      input.title, input.assignedOn, input.kind, input.dueAt, input.note, exportSequence,
+      ...(restoring ? [existing.published_at ? "published" : "draft"] : []),
+      account.id, now, id,
+    ),
     ...(input.dueAt === existing.due_at ? [] : [
       db.prepare(
         "UPDATE submissions SET expires_at = ?1 WHERE assignment_id = ?2 AND deleted_at IS NULL",
@@ -557,6 +598,10 @@ async function permanentlyDelete(
       `UPDATE assignments SET deleted_at = ?1, updated_by_account_id = ?2, updated_at = ?1
        WHERE id = ?3 AND status = 'trashed' AND deleted_at IS NULL`,
     ).bind(now, account.id, id),
+    db.prepare(
+      `UPDATE submissions SET deleted_at = ?1
+       WHERE assignment_id = ?2 AND deleted_at IS NULL`,
+    ).bind(now, id),
     auditStatement(db, {
       actorId: account.id,
       action: "assignment.delete",
@@ -570,6 +615,75 @@ async function permanentlyDelete(
   return Response.json({ ok: true });
 }
 
+function renderTemplate(value: unknown, variables: Record<string, string>, suffix = ""): string {
+  if (typeof value !== "string" || !value || value.length > 120 || /[\\/\0]/.test(value)) throw new HttpError(400, "导出命名模板无效");
+  const output = value.replace(/\{(\w+)\}/g, (_, key: string) => {
+    if (!(key in variables)) throw new HttpError(400, "导出命名模板含未知变量");
+    return variables[key];
+  });
+  if (!output || /\{[^}]+\}/.test(output)) throw new HttpError(400, "导出命名模板无效");
+  return suffix && !output.endsWith(suffix) ? `${output}${suffix}` : output;
+}
+
+function changed(result: D1Result): boolean {
+  return result.meta.changes === 1;
+}
+
+export async function cleanupExpiredAssignments(env: Env, now = new Date()): Promise<void> {
+  const timestamp = now.toISOString();
+  const { results: overdue } = await env.DB.prepare(
+    `SELECT id, due_at FROM assignments
+     WHERE status = 'published' AND deleted_at IS NULL AND due_at <= ?1
+     ORDER BY due_at LIMIT 100`,
+  ).bind(timestamp).all<Pick<AssignmentRow, "id" | "due_at">>();
+
+  for (const assignment of overdue) {
+    const until = recycleUntil(assignment.due_at, timestamp);
+    const result = await env.DB.prepare(
+      `UPDATE assignments SET status = 'trashed', trashed_at = ?1, recycle_until = ?2,
+              updated_at = ?1 WHERE id = ?3 AND status = 'published' AND due_at <= ?1`,
+    ).bind(timestamp, until, assignment.id).run();
+    if (changed(result)) {
+      await auditStatement(env.DB, {
+        actorId: null,
+        action: "assignment.expire",
+        targetType: "assignment",
+        targetId: assignment.id,
+        result: "success",
+        after: { status: "trashed", trashedAt: timestamp, recycleUntil: until },
+      }).run();
+    }
+  }
+
+  const { results: expiredTrash } = await env.DB.prepare(
+    `SELECT id FROM assignments
+     WHERE status = 'trashed' AND deleted_at IS NULL AND recycle_until <= ?1
+     ORDER BY recycle_until LIMIT 100`,
+  ).bind(timestamp).all<Pick<AssignmentRow, "id">>();
+
+  for (const assignment of expiredTrash) {
+    const result = await env.DB.prepare(
+      `UPDATE assignments SET deleted_at = ?1, updated_at = ?1
+       WHERE id = ?2 AND status = 'trashed' AND deleted_at IS NULL AND recycle_until <= ?1`,
+    ).bind(timestamp, assignment.id).run();
+    if (!changed(result)) continue;
+    await env.DB.batch([
+      env.DB.prepare(
+        `UPDATE submissions SET deleted_at = ?1
+         WHERE assignment_id = ?2 AND deleted_at IS NULL`,
+      ).bind(timestamp, assignment.id),
+      auditStatement(env.DB, {
+        actorId: null,
+        action: "assignment.purge",
+        targetType: "assignment",
+        targetId: assignment.id,
+        result: "success",
+        after: { deletedAt: timestamp },
+      }),
+    ]);
+  }
+}
+
 export async function handleAssignmentRoute(
   request: Request,
   env: Env,
@@ -579,13 +693,18 @@ export async function handleAssignmentRoute(
   const isCollection = pathname === "/api/assignments";
   const isGroupSubmissions = pathname === "/api/group-submissions";
   const isAdministratorSubmissions = pathname === "/api/assignment-submissions";
+  const exportMatch = pathname.match(/^\/api\/assignments\/([^/]+)\/export-manifest$/);
   const match = pathname.match(/^\/api\/assignments\/([^/]+)(?:\/(publish|trash|restore))?$/);
   if (!isOptions && !isCollection && !isGroupSubmissions && !isAdministratorSubmissions && !pathname.startsWith("/api/assignments/")) return null;
-  if (!isOptions && !isCollection && !isGroupSubmissions && !isAdministratorSubmissions && !match) return Response.json({ error: "任务地址无效" }, { status: 404 });
+  if (!isOptions && !isCollection && !isGroupSubmissions && !isAdministratorSubmissions && !match && !exportMatch) return Response.json({ error: "任务地址无效" }, { status: 404 });
 
   try {
     if (request.method !== "GET") requireSameOrigin(request);
     const account = await accountFor(env.DB, request);
+
+    if (request.method === "GET" && isCollection && account.role !== "student") {
+      await cleanupExpiredAssignments(env);
+    }
 
     if (isGroupSubmissions) {
       if (request.method !== "GET") return Response.json({ error: "请求方法无效" }, { status: 405 });
@@ -606,6 +725,11 @@ export async function handleAssignmentRoute(
     if (isCollection && request.method === "POST") {
       requireAdministrator(account);
       return await createAssignment(env.DB, account, readAssignmentInput(await readJsonObject(request)));
+    }
+
+    if (exportMatch && request.method === "POST") {
+      requireAdministrator(account);
+      return await exportManifest(env.DB, exportMatch[1], await readJsonObject(request));
     }
 
     if (!match) return Response.json({ error: "请求方法无效" }, { status: 405 });

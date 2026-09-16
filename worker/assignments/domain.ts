@@ -48,10 +48,8 @@ export function readAssignmentInput(body: Record<string, unknown>): AssignmentIn
   return { title, assignedOn, kind, dueAt: due.toISOString(), note, targetStudentIds: targets };
 }
 
-export function recycleUntil(dueAt: string, trashedAt: string): string {
-  const dueRetention = new Date(dueAt).getTime() + 7 * 24 * 60 * 60 * 1000;
-  const trashRetention = new Date(trashedAt).getTime() + 5 * 24 * 60 * 60 * 1000;
-  return new Date(Math.max(dueRetention, trashRetention)).toISOString();
+export function recycleUntil(_dueAt: string, trashedAt: string): string {
+  return new Date(new Date(trashedAt).getTime() + 48 * 60 * 60 * 1000).toISOString();
 }
 
 export function assignmentBucket(
@@ -60,7 +58,7 @@ export function assignmentBucket(
 ): "pending" | "recent" | "expired" {
   const due = new Date(dueAt).getTime();
   if (now.getTime() <= due) return "pending";
-  return now.getTime() < due + 7 * 24 * 60 * 60 * 1000 ? "recent" : "expired";
+  return now.getTime() < due + 48 * 60 * 60 * 1000 ? "recent" : "expired";
 }
 
 export function mergeTargetSnapshots(

@@ -1,5 +1,5 @@
 import { handleAuthRoute } from "./auth/routes";
-import { handleAssignmentRoute } from "./assignments/routes";
+import { cleanupExpiredAssignments, handleAssignmentRoute } from "./assignments/routes";
 import { cleanupExpiredSubmissions, handleSubmissionRoute } from "./submissions/routes";
 
 export async function handleRequest(
@@ -35,6 +35,9 @@ export default {
     return handleRequest(request, env);
   },
   scheduled(_controller, env, ctx) {
-    ctx.waitUntil(cleanupExpiredSubmissions(env));
+    ctx.waitUntil((async () => {
+      await cleanupExpiredAssignments(env);
+      await cleanupExpiredSubmissions(env);
+    })());
   },
 } satisfies ExportedHandler<Env>;

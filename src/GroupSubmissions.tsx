@@ -9,6 +9,26 @@ interface GroupAssignment {
   members: Array<{ studentId: string; name: string; submittedAt: string | null }>;
 }
 
+function AssignmentCard({ assignment }: { assignment: GroupAssignment }) {
+  const submitted = assignment.members.filter((member) => member.submittedAt).length;
+  const closed = new Date(assignment.dueAt).getTime() <= Date.now();
+  return (
+    <section className="group-assignment">
+      <header><div><span>{assignment.kind}</span><h3>{assignment.title} {closed && <em className="task-state closed">已截止</em>}</h3></div><strong>{submitted} / {assignment.members.length} 已交</strong></header>
+      <table>
+        <thead><tr><th>组员</th><th>状态</th><th>提交时间</th></tr></thead>
+        <tbody>{assignment.members.map((member) => (
+          <tr key={member.studentId}>
+            <td>{member.name}</td>
+            <td><span className={`member-state ${member.submittedAt ? "done" : "missing"}`}>{member.submittedAt ? "已交" : "未交"}</span></td>
+            <td>{member.submittedAt ? new Date(member.submittedAt).toLocaleString("zh-CN", { hour12: false }) : "—"}</td>
+          </tr>
+        ))}</tbody>
+      </table>
+    </section>
+  );
+}
+
 export default function GroupSubmissions() {
   const [assignments, setAssignments] = useState<GroupAssignment[]>([]);
   const [groupNumber, setGroupNumber] = useState<number>();
@@ -33,27 +53,24 @@ export default function GroupSubmissions() {
 
   if (loading) return <p className="module-loading">正在读取本组提交情况…</p>;
   if (error) return <p className="error" role="alert">{error}</p>;
+  const sections = (["作业", "练习"] as const).map((kind) => ({
+    kind,
+    title: `${kind}提交情况`,
+    assignments: assignments
+      .filter((assignment) => assignment.kind === kind)
+      .sort((left, right) => new Date(right.dueAt).getTime() - new Date(left.dueAt).getTime()),
+  }));
   return (
     <div className="group-submissions">
       <div className="group-summary"><span>{groupNumber}组</span><p>仅显示姓名、提交状态和最后提交时间。</p></div>
-      {assignments.length ? assignments.map((assignment) => {
-        const submitted = assignment.members.filter((member) => member.submittedAt).length;
-        return (
-          <section className="group-assignment" key={assignment.id}>
-            <header><div><span>{assignment.kind}</span><h2>{assignment.title}</h2></div><strong>{submitted} / {assignment.members.length} 已交</strong></header>
-            <table>
-              <thead><tr><th>组员</th><th>状态</th><th>提交时间</th></tr></thead>
-              <tbody>{assignment.members.map((member) => (
-                <tr key={member.studentId}>
-                  <td>{member.name}</td>
-                  <td><span className={`member-state ${member.submittedAt ? "done" : "missing"}`}>{member.submittedAt ? "已交" : "未交"}</span></td>
-                  <td>{member.submittedAt ? new Date(member.submittedAt).toLocaleString("zh-CN", { hour12: false }) : "—"}</td>
-                </tr>
-              ))}</tbody>
-            </table>
-          </section>
-        );
-      }) : <section className="module-placeholder"><h2>暂无任务</h2><p>当前没有需要查看的本组提交记录。</p></section>}
+      {assignments.length ? sections.map((section) => (
+        <section className="group-submission-section" key={section.kind}>
+          <h2>{section.title}</h2>
+          {section.assignments.length
+            ? section.assignments.map((assignment) => <AssignmentCard assignment={assignment} key={assignment.id} />)
+            : <p className="group-empty">当前没有{section.kind}提交记录。</p>}
+        </section>
+      )) : <section className="module-placeholder"><h2>暂无任务</h2><p>当前没有需要查看的本组提交记录。</p></section>}
     </div>
   );
 }

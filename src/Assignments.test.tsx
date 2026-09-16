@@ -75,7 +75,7 @@ describe("assignment screens", () => {
     )).toBe(true));
   });
 
-  it("shows draft actions and the recycled restore action", async () => {
+  it("shows draft actions and the recycled edit action", async () => {
     mockApi("draft");
     const { unmount } = render(<Assignments role="owner" />);
     expect(await screen.findByRole("button", { name: "编辑" })).not.toBeNull();
@@ -86,7 +86,7 @@ describe("assignment screens", () => {
     mockApi("trashed");
     render(<Assignments role="owner" />);
     fireEvent.click(await screen.findByRole("tab", { name: /回收站/ }));
-    expect(await screen.findByRole("button", { name: "恢复" })).not.toBeNull();
+    expect(await screen.findByRole("button", { name: "编辑" })).not.toBeNull();
   });
 
   it("lets an administrator customize the task name", async () => {

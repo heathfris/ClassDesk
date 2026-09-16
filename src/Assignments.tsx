@@ -154,7 +154,7 @@ function StudentAssignments({ assignments, onComplete }: { assignments: Assignme
         {pending.length ? <div className="student-task-list">{pending.map((task) => <StudentTaskCard key={task.id} task={task} onComplete={onComplete} />)}</div> : <p className="empty">当前没有进行中的任务。</p>}
       </section>
       <section className="recent-tasks">
-        <div className="student-section-heading"><div><p className="section-index">RECENT</p><h3>近期截止记录</h3></div><span>近 7 天</span></div>
+        <div className="student-section-heading"><div><p className="section-index">RECENT</p><h3>近期截止记录</h3></div><span>近 48 小时</span></div>
         {recent.length ? <div className="student-task-list compact">{recent.map((task) => <StudentTaskCard key={task.id} task={task} onComplete={onComplete} canUpload={false} />)}</div> : <p className="empty">当前没有近期截止任务。</p>}
       </section>
     </div>
@@ -241,13 +241,14 @@ export default function Assignments({ role, kindFilter }: { role: Role; kindFilt
       setDueAt(new Date(due.getTime() - offset).toISOString().slice(0, 16));
       setNote(assignment.note ?? "");
       setSelected(assignment.targetStudentIds ?? []);
+      setListTab("active");
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "读取任务失败");
     }
   }
 
-  async function act(id: string, action: "publish" | "trash" | "restore") {
+  async function act(id: string, action: "publish" | "trash") {
     try {
       await request(`/api/assignments/${id}/${action}`, { method: "POST" });
       await reloadAssignments();
@@ -317,7 +318,7 @@ export default function Assignments({ role, kindFilter }: { role: Role; kindFilt
               {task.status !== "trashed" && <button type="button" onClick={() => edit(task.id)}>编辑</button>}
               {task.status === "draft" && <button type="button" onClick={() => act(task.id, "publish")}>发布</button>}
               {task.status !== "trashed" && <button type="button" onClick={() => act(task.id, "trash")}>移入回收站</button>}
-              {task.status === "trashed" && <button type="button" onClick={() => act(task.id, "restore")}>恢复</button>}
+              {task.status === "trashed" && <button type="button" onClick={() => edit(task.id)}>编辑</button>}
               {task.status === "trashed" && <button type="button" className="danger" onClick={() => void permanentlyDelete(task.id)}>永久删除</button>}
             </div>
           } />

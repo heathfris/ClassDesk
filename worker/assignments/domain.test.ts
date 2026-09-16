@@ -62,22 +62,22 @@ describe("assignment domain rules", () => {
     );
   });
 
-  it("keeps recycled data until both retention windows have passed", () => {
+  it("keeps a recycled task for exactly 48 hours from when it entered the bin", () => {
     expect(recycleUntil(
       "2026-09-10T08:00:00.000Z",
       "2026-09-14T08:00:00.000Z",
-    )).toBe("2026-09-19T08:00:00.000Z");
+    )).toBe("2026-09-16T08:00:00.000Z");
     expect(recycleUntil(
       "2026-09-14T08:00:00.000Z",
       "2026-09-14T09:00:00.000Z",
-    )).toBe("2026-09-21T08:00:00.000Z");
+    )).toBe("2026-09-16T09:00:00.000Z");
   });
 
   it("separates pending, recent, and expired tasks at exact boundaries", () => {
     const dueAt = "2026-09-14T08:00:00.000Z";
     expect(assignmentBucket(dueAt, new Date("2026-09-14T07:59:59.000Z"))).toBe("pending");
-    expect(assignmentBucket(dueAt, new Date("2026-09-21T07:59:59.000Z"))).toBe("recent");
-    expect(assignmentBucket(dueAt, new Date("2026-09-21T08:00:00.000Z"))).toBe("expired");
+    expect(assignmentBucket(dueAt, new Date("2026-09-16T07:59:59.000Z"))).toBe("recent");
+    expect(assignmentBucket(dueAt, new Date("2026-09-16T08:00:00.000Z"))).toBe("expired");
   });
 
   it("preserves published snapshots and only snapshots newly added students", () => {
