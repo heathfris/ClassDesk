@@ -51,6 +51,7 @@ function mockApi(status: "draft" | "published" | "trashed" = "draft", dueAt = "2
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -101,6 +102,7 @@ describe("assignment screens", () => {
   });
 
   it("continues the highest existing default task number", async () => {
+    vi.setSystemTime(new Date("2026-09-15T12:00:00"));
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => input.toString().endsWith("/api/assignment-options")
       ? Response.json({ students: [student] })
       : Response.json({ assignments: [
