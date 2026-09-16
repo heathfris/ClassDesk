@@ -5,6 +5,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import Assignments from "./Assignments";
 
+const cloudUpload = vi.hoisted(() => vi.fn().mockResolvedValue({ data: { path: "object.zip" }, error: null }));
+vi.mock("@cloudbase/js-sdk", () => ({
+  default: {
+    init: vi.fn(() => ({ storage: { from: vi.fn(() => ({ uploadToSignedUrl: cloudUpload })) } })),
+  },
+}));
+
 const student = {
   id: "student-local-001",
   name: "学生甲",
@@ -51,7 +58,9 @@ function mockApi(status: "draft" | "published" | "trashed" = "draft", dueAt = "2
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
+  cloudUpload.mockClear();
 });
 
 describe("assignment screens", () => {
@@ -101,6 +110,8 @@ describe("assignment screens", () => {
   });
 
   it("continues the highest existing default task number", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date("2026-09-15T01:00:00.000Z"));
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => input.toString().endsWith("/api/assignment-options")
       ? Response.json({ students: [student] })
       : Response.json({ assignments: [
@@ -168,7 +179,7 @@ describe("assignment screens", () => {
     expect(await screen.findByText("1 项 · 1 已交")).not.toBeNull();
   });
 
-  it("uploads an allowed archive directly to R2 and then completes it", async () => {
+  it("uploads an allowed archive with a temporary CloudBase token and then completes it", async () => {
     const calls: Array<{ url: string; init?: RequestInit }> = [];
     let listed = 0;
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -188,9 +199,16 @@ describe("assignment screens", () => {
         }] });
       }
       if (url === "/api/assignments/assignment-local/submission-uploads") {
-        return Response.json({ uploadId: "upload-1", uploadUrl: "https://r2.test/object", expiresAt: "2099-01-01" }, { status: 201 });
+        return Response.json({
+          uploadId: "upload-1",
+          uploadUrl: "https://storage.test/object",
+          uploadToken: "temporary-token",
+          objectKey: "assignments/assignment-local/account-1/random.zip",
+          bucket: "classdesk-submissions",
+          environmentId: "env-1",
+          expiresAt: "2099-01-01",
+        }, { status: 201 });
       }
-      if (url === "https://r2.test/object") return new Response(null, { status: 200 });
       if (url === "/api/submission-uploads/upload-1/complete") {
         return Response.json({ submission: { originalFilename: "作品.zip", fileSize: 3, submittedAt: "2026-09-14T01:00:00.000Z" } });
       }
@@ -204,11 +222,13 @@ describe("assignment screens", () => {
 
     expect(await screen.findByText(/作品\.zip/)).not.toBeNull();
     const createIndex = calls.findIndex(({ url }) => url.endsWith("/submission-uploads"));
-    const putIndex = calls.findIndex(({ url }) => url === "https://r2.test/object");
     const completeIndex = calls.findIndex(({ url }) => url.endsWith("/complete"));
-    expect(createIndex).toBeLessThan(putIndex);
-    expect(putIndex).toBeLessThan(completeIndex);
-    expect(calls[putIndex].init).toMatchObject({ method: "PUT", body: file });
+    expect(createIndex).toBeLessThan(completeIndex);
+    expect(cloudUpload).toHaveBeenCalledWith(
+      "assignments/assignment-local/account-1/random.zip",
+      "temporary-token",
+      file,
+    );
     expect(screen.queryByRole("link", { name: /下载/ })).toBeNull();
   });
 

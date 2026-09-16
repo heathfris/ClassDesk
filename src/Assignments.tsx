@@ -95,15 +95,24 @@ function StudentTaskCard({ task, onComplete, canUpload = true }: { task: Assignm
     }
     setUploading(true);
     try {
-      const ticket = await request<{ uploadId: string; uploadUrl: string }>(
+      const ticket = await request<{
+        uploadId: string;
+        uploadToken: string;
+        objectKey: string;
+        bucket: string;
+        environmentId: string;
+      }>(
         `/api/assignments/${task.id}/submission-uploads`,
         {
           method: "POST",
           body: JSON.stringify({ originalFilename: file.name, fileSize: file.size }),
         },
       );
-      const uploaded = await fetch(ticket.uploadUrl, { method: "PUT", body: file });
-      if (!uploaded.ok) throw new Error("文件上传失败，请重试");
+      const cloudbase = (await import("@cloudbase/js-sdk")).default;
+      const uploaded = await cloudbase.init({ env: ticket.environmentId }).storage
+        .from(ticket.bucket)
+        .uploadToSignedUrl(ticket.objectKey, ticket.uploadToken, file);
+      if (uploaded.error) throw new Error("文件上传失败，请重试");
       await request(`/api/submission-uploads/${ticket.uploadId}/complete`, { method: "POST", body: "{}" });
       await onComplete();
     } catch (reason) {

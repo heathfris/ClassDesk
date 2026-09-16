@@ -1,6 +1,8 @@
 .worktrees/
 node_modules/
 dist/
+cloudbase/functions/classdesk-api/index.js
+cloudbase/functions/classdesk-api/public/
 .wrangler/
 .superpowers/
 .dev.vars*
