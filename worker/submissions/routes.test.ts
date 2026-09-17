@@ -25,6 +25,10 @@ interface Submission {
   expires_at: string;
   deleted_at: string | null;
   object_deleted_at: string | null;
+  assigned_on: string;
+  kind: "练习" | "作业";
+  export_sequence: number | null;
+  student_name: string;
 }
 
 interface CleanupItem {
@@ -175,6 +179,10 @@ class FakeDatabase {
         expires_at: args[9] as string,
         deleted_at: null,
         object_deleted_at: null,
+        assigned_on: "2026-09-14",
+        kind: "练习",
+        export_sequence: null,
+        student_name: "学生甲",
       };
       return 1;
     }
@@ -209,6 +217,7 @@ class FakeBucket {
   headed: string[] = [];
   deleted: string[] = [];
   failDelete = new Set<string>();
+  getObject: { key: string; size: number; body: ReadableStream<Uint8Array> } | null = null;
 
   async head(key: string) {
     this.headed.push(key);
@@ -220,6 +229,10 @@ class FakeBucket {
       if (this.failDelete.has(item)) throw new Error("R2 delete failed");
       this.deleted.push(item);
     }
+  }
+
+  async get(key: string) {
+    return this.getObject?.key === key ? this.getObject : null;
   }
 }
 
@@ -268,6 +281,10 @@ function submission(overrides: Partial<Submission> = {}): Submission {
     expires_at: "2099-09-21T08:00:00.000Z",
     deleted_at: null,
     object_deleted_at: null,
+    assigned_on: "2026-09-14",
+    kind: "练习",
+    export_sequence: null,
+    student_name: "学生甲",
     ...overrides,
   };
 }
@@ -324,6 +341,26 @@ describe("direct R2 upload signing", () => {
 });
 
 describe("upload ticket routes", () => {
+  it("streams a current submission only to an administrator", async () => {
+    const row = submission({ original_filename: "作品.7z", file_extension: "7z", file_size: 3 });
+    const state = initialState({ role: "teacher", submission: row });
+    const bucket = new FakeBucket();
+    bucket.getObject = {
+      key: row.object_key,
+      size: 3,
+      body: new ReadableStream({ start(controller) { controller.enqueue(new Uint8Array([1, 2, 3])); controller.close(); } }),
+    };
+
+    const response = await handleSubmissionRoute(new Request(
+      "https://classdesk.test/api/submissions/submission-1/download",
+      { headers: { Cookie: "classdesk_session=token" } },
+    ), envFor(state, bucket));
+
+    expect(response?.status).toBe(200);
+    expect(response?.headers.get("content-disposition")).toContain("attachment");
+    expect((await response?.arrayBuffer())?.byteLength).toBe(3);
+  });
+
   it("rejects cross-origin, unauthenticated, and ineligible creation before signing", async () => {
     const env = envFor(initialState());
     const crossOrigin = await handleSubmissionRoute(new Request(

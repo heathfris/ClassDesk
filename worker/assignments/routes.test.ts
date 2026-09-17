@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { handleAssignmentRoute } from "./routes";
+import { cleanupExpiredAssignments, handleAssignmentRoute } from "./routes";
 
 function studentDatabase(): D1Database {
   const statement = {
@@ -20,6 +20,56 @@ function studentDatabase(): D1Database {
 }
 
 describe("assignment route boundaries", () => {
+  it("returns a snapshot-grouped export manifest without object keys", async () => {
+    const db = {
+      prepare: (sql: string) => ({
+        bind() { return this; },
+        first() {
+          if (sql.includes("FROM sessions")) return Promise.resolve({ id: "teacher-1", role: "teacher", identifier: "teacher@test", display_name: "老师", session_id: "s" });
+          if (sql.includes("FROM assignments WHERE id")) return Promise.resolve({ id: "assignment-1", assigned_on: "2026-09-14", kind: "练习", title: "9.14练习2", due_at: "2099-09-15T09:00:00.000Z", status: "published", export_sequence: 2, published_at: "2026-09-14T00:00:00.000Z", trashed_at: null, recycle_until: null, deleted_at: null });
+          return Promise.resolve(null);
+        },
+        all() { return Promise.resolve({ results: [{ id: "submission-1", student_name: "学生甲", group_number: 1, file_extension: "7z" }] }); },
+        run() { return Promise.resolve({ success: true }); },
+      }),
+    } as unknown as D1Database;
+    const response = await handleAssignmentRoute(new Request(
+      "https://classdesk.test/api/assignments/assignment-1/export-manifest",
+      { method: "POST", headers: { Origin: "https://classdesk.test", Cookie: "classdesk_session=teacher-token", "Content-Type": "application/json" }, body: JSON.stringify({ archiveNameTemplate: "{taskName}.zip", groupDirectoryTemplate: "{groupName}" }) },
+    ), { DB: db } as Env);
+
+    expect(response?.status).toBe(200);
+    const json = await response?.json() as Record<string, unknown>;
+    expect(json).toMatchObject({ archiveFilename: "9.14练习2.zip", rootDirectory: "9.14练习2", entries: [{ submissionId: "submission-1", groupDirectory: "一组", exportFilename: "9.14-学生甲-练习2.7z" }] });
+    expect(JSON.stringify(json)).not.toContain("object_key");
+  });
+
+  it("moves an overdue published task into the 48-hour recycle bin", async () => {
+    const statements: Array<{ sql: string; args: unknown[] }> = [];
+    const db = {
+      prepare(sql: string) {
+        const item = { sql, args: [] as unknown[] };
+        statements.push(item);
+        return {
+          bind(...args: unknown[]) { item.args = args; return this; },
+          all() {
+            return Promise.resolve({ results: sql.includes("status = 'published'") ? [{
+              id: "assignment-1", due_at: "2026-09-14T08:00:00.000Z",
+            }] : [] });
+          },
+          run() { return Promise.resolve({ success: true, meta: { changes: 1 } }); },
+        };
+      },
+    } as unknown as D1Database;
+
+    await cleanupExpiredAssignments({ DB: db } as Env, new Date("2026-09-14T09:00:00.000Z"));
+
+    expect(statements).toContainEqual(expect.objectContaining({
+      sql: expect.stringContaining("SET status = 'trashed'"),
+      args: ["2026-09-14T09:00:00.000Z", "2026-09-16T09:00:00.000Z", "assignment-1"],
+    }));
+  });
+
   it("requires login before returning assignment options", async () => {
     const response = await handleAssignmentRoute(
       new Request("https://classdesk.test/api/assignment-options"),
@@ -92,6 +142,7 @@ describe("assignment route boundaries", () => {
 
     expect(response?.status).toBe(200);
     expect(statements.some(({ sql }) => sql.includes("UPDATE assignments SET deleted_at"))).toBe(true);
+    expect(statements.some(({ sql }) => sql.includes("UPDATE submissions SET deleted_at"))).toBe(true);
   });
 
   it("returns nullable current submission metadata to a student", async () => {
@@ -156,7 +207,7 @@ describe("assignment route boundaries", () => {
     ]);
   });
 
-  it("moves current file expiry to exactly seven days after an edited deadline", async () => {
+  it("restores an unexpired recycled task while saving its edited deadline", async () => {
     const statements: Array<{ sql: string; args: unknown[] }> = [];
     const prepared = (sql: string) => {
       const item = { sql, args: [] as unknown[] };
@@ -169,8 +220,9 @@ describe("assignment route boundaries", () => {
           });
           if (sql.includes("FROM assignments WHERE id")) return Promise.resolve({
             id: "assignment-1", assigned_on: "2026-09-14", kind: "练习",
-            due_at: "2026-09-14T08:00:00.000Z", status: "published", export_sequence: 1,
-            published_at: "2026-09-14T00:00:00.000Z", trashed_at: null, recycle_until: null,
+            due_at: "2026-09-14T08:00:00.000Z", status: "trashed", export_sequence: 1,
+            published_at: "2026-09-14T00:00:00.000Z", trashed_at: "2026-09-15T08:00:00.000Z",
+            recycle_until: "2099-09-17T08:00:00.000Z",
           });
           if (sql.includes("COALESCE(MAX(export_sequence)")) return Promise.resolve({ value: 1 });
           return Promise.resolve(null);
@@ -209,6 +261,9 @@ describe("assignment route boundaries", () => {
     ), { DB: db } as Env);
 
     expect(response?.status).toBe(200);
+    expect(statements.some(({ sql, args }) =>
+      sql.includes("status = ?7, trashed_at = NULL, recycle_until = NULL") && args.includes("published"),
+    )).toBe(true);
     expect(statements).toContainEqual(expect.objectContaining({
       sql: expect.stringContaining("UPDATE submissions SET expires_at"),
       args: ["2026-09-27T08:00:00.000Z", "assignment-1"],

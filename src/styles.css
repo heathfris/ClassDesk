@@ -63,10 +63,13 @@ input:focus { border-color: #2f5e8e; box-shadow: 0 0 0 3px #2f5e8e20; }
 .group-summary { display: flex; align-items: center; gap: 12px; }
 .group-summary > span { border-radius: 6px; padding: 7px 10px; color: #245f57; background: #dff0ea; font-weight: 800; }
 .group-summary p { margin: 0; color: #718096; font-size: 13px; }
+.group-submission-section { display: grid; gap: 12px; }
+.group-submission-section > h2 { margin: 6px 0 0; color: #244a70; font-size: 17px; }
+.group-empty { margin: 0; padding: 18px 26px; color: #718096; border: 1px dashed #d5dee7; border-radius: 12px; background: #fff; }
 .group-assignment { overflow: hidden; border: 1px solid #d5dee7; border-radius: 12px; background: #fff; }
 .group-assignment > header { display: flex; align-items: center; justify-content: space-between; padding: 24px 26px; border-bottom: 1px solid #e0e6ec; }
 .group-assignment > header span { color: #2f668f; font-size: 11px; font-weight: 800; }
-.group-assignment > header h2 { margin: 6px 0 0; font-size: 21px; }
+.group-assignment > header h3 { margin: 6px 0 0; font-size: 21px; }
 .group-assignment > header strong { color: #52667d; font-size: 13px; }
 .group-assignment table { width: 100%; border-collapse: collapse; }
 .group-assignment th, .group-assignment td { padding: 14px 26px; border-bottom: 1px solid #edf1f4; text-align: left; }

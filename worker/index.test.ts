@@ -35,8 +35,12 @@ describe("submission worker wiring", () => {
 
   it("attaches hourly cleanup work to the scheduler lifetime", async () => {
     let cleanup: Promise<unknown> | undefined;
+    const statements: string[] = [];
     const db = {
-      prepare: () => ({ bind() { return this; }, all: () => Promise.resolve({ results: [] }) }),
+      prepare: (sql: string) => {
+        statements.push(sql);
+        return { bind() { return this; }, all: () => Promise.resolve({ results: [] }) };
+      },
     } as unknown as D1Database;
     const ctx = {
       waitUntil(promise: Promise<unknown>) { cleanup = promise; },
@@ -49,5 +53,6 @@ describe("submission worker wiring", () => {
 
     expect(cleanup).toBeInstanceOf(Promise);
     await cleanup;
+    expect(statements.some((sql) => sql.includes("status = 'published'"))).toBe(true);
   });
 });

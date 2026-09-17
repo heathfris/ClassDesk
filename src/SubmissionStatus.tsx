@@ -1,3 +1,4 @@
+import { zipSync } from "fflate";
 import { useEffect, useState } from "react";
 
 interface AssignmentStatus {
@@ -8,7 +9,7 @@ interface AssignmentStatus {
   dueAt: string;
   groups: Array<{
     groupNumber: number;
-    members: Array<{ studentId: string; name: string; submittedAt: string | null }>;
+    members: Array<{ studentId: string; name: string; submittedAt: string | null; submissionId: string | null }>;
   }>;
 }
 
@@ -19,6 +20,9 @@ export default function SubmissionStatus() {
   const [selectedId, setSelectedId] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
+  const [exporting, setExporting] = useState(false);
+  const [archiveTemplate, setArchiveTemplate] = useState("{taskName}.zip");
+  const [groupTemplate, setGroupTemplate] = useState("{groupName}");
 
   useEffect(() => {
     let active = true;
@@ -40,6 +44,24 @@ export default function SubmissionStatus() {
   const members = selected.groups.flatMap((group) => group.members);
   const submitted = members.filter((member) => member.submittedAt).length;
 
+  async function exportZip() {
+    setExporting(true); setError("");
+    try {
+      const manifestResponse = await fetch(`/api/assignments/${selected.id}/export-manifest`, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ archiveNameTemplate: archiveTemplate, groupDirectoryTemplate: groupTemplate }) });
+      const manifest = await manifestResponse.json() as { archiveFilename: string; rootDirectory: string; entries: Array<{ submissionId: string; groupDirectory: string; exportFilename: string }> ; error?: string };
+      if (!manifestResponse.ok) throw new Error(manifest.error ?? "创建导出清单失败");
+      const files: Record<string, Uint8Array> = {};
+      for (const entry of manifest.entries) {
+        const response = await fetch(`/api/submissions/${entry.submissionId}/download`, { credentials: "same-origin" });
+        if (!response.ok) throw new Error(`读取 ${entry.exportFilename} 失败`);
+        files[`${manifest.rootDirectory}/${entry.groupDirectory}/${entry.exportFilename}`] = new Uint8Array(await response.arrayBuffer());
+      }
+      const url = URL.createObjectURL(new Blob([zipSync(files, { level: 0 })], { type: "application/zip" }));
+      const link = document.createElement("a"); link.href = url; link.download = manifest.archiveFilename; link.click(); URL.revokeObjectURL(url);
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "导出失败"); }
+    finally { setExporting(false); }
+  }
+
   return (
     <div className="submission-status">
       <section className="submission-overview">
@@ -48,15 +70,17 @@ export default function SubmissionStatus() {
         </select></label>
         <div><span>提交进度</span><strong>{submitted} / {members.length}</strong><small>截止 {new Date(selected.dueAt).toLocaleString("zh-CN", { hour12: false })}</small></div>
       </section>
+      <section className="submission-overview"><label>压缩包名模板<input value={archiveTemplate} onChange={(event) => setArchiveTemplate(event.target.value)} /></label><label>组目录模板<input value={groupTemplate} onChange={(event) => setGroupTemplate(event.target.value)} /></label><button type="button" onClick={() => void exportZip()} disabled={exporting || !submitted}>{exporting ? "正在导出…" : "导出 ZIP"}</button></section>
       <div className="submission-groups">{selected.groups.map((group) => (
         <section className="group-assignment" key={group.groupNumber}>
           <header><div><span>GROUP {group.groupNumber}</span><h2>{groupNames[group.groupNumber]}组</h2></div><strong>{group.members.filter((member) => member.submittedAt).length} / {group.members.length} 已交</strong></header>
           <table>
-            <thead><tr><th>学生</th><th>状态</th><th>提交时间</th></tr></thead>
+            <thead><tr><th>学生</th><th>状态</th><th>提交时间</th><th>文件</th></tr></thead>
             <tbody>{group.members.map((member) => <tr key={member.studentId}>
               <td>{member.name}</td>
               <td><span className={`member-state ${member.submittedAt ? "done" : "missing"}`}>{member.submittedAt ? "已交" : "未交"}</span></td>
               <td>{member.submittedAt ? new Date(member.submittedAt).toLocaleString("zh-CN", { hour12: false }) : "—"}</td>
+              <td>{member.submissionId ? <a href={`/api/submissions/${member.submissionId}/download`}>下载</a> : "—"}</td>
             </tr>)}</tbody>
           </table>
         </section>

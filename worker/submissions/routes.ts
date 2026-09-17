@@ -1,7 +1,7 @@
 import { AwsClient } from "aws4fetch";
 
 import { auditStatement } from "../auth/routes";
-import { getCurrentAccount, type CurrentAccount } from "../auth/current-user";
+import { getCurrentAccount, requireRole, type CurrentAccount } from "../auth/current-user";
 import { errorResponse, HttpError, readJsonObject, requireSameOrigin } from "../http";
 import { readUploadInput, retentionEnd, uploadExpiresAt } from "./domain";
 
@@ -36,6 +36,13 @@ interface SubmissionRow {
   expires_at: string;
   deleted_at: string | null;
   object_deleted_at: string | null;
+}
+
+interface DownloadRow extends SubmissionRow {
+  assigned_on: string;
+  kind: "练习" | "作业";
+  export_sequence: number | null;
+  student_name: string;
 }
 
 interface CleanupRow {
@@ -268,6 +275,46 @@ async function completeUpload(request: Request, env: Env, uploadId: string): Pro
   return Response.json({ submission: after });
 }
 
+function downloadFilename(row: DownloadRow): string {
+  const [, month, day] = row.assigned_on.split("-").map(Number);
+  return `${month}.${day}-${row.student_name}-${row.kind}${row.export_sequence && row.export_sequence > 1 ? row.export_sequence : ""}.${row.file_extension}`;
+}
+
+async function downloadSubmission(request: Request, env: Env, submissionId: string): Promise<Response> {
+  const account = await getCurrentAccount(env.DB, request);
+  if (!account) throw new HttpError(401, "请先登录");
+  if (requireRole(account, ["owner", "teacher"])) throw new HttpError(403, "没有权限下载作业");
+  const row = await env.DB.prepare(
+    `SELECT submissions.*, assignments.assigned_on, assignments.kind, assignments.export_sequence,
+            assignment_targets.student_name_snapshot AS student_name
+     FROM submissions
+     JOIN assignments ON assignments.id = submissions.assignment_id
+     JOIN assignment_targets ON assignment_targets.assignment_id = submissions.assignment_id
+       AND assignment_targets.student_id = submissions.student_id
+     WHERE submissions.id = ?1 AND submissions.deleted_at IS NULL
+       AND assignments.deleted_at IS NULL
+       AND (assignments.status = 'published' OR (assignments.status = 'trashed' AND assignments.recycle_until > ?2))`,
+  ).bind(submissionId, new Date().toISOString()).first<DownloadRow>();
+  if (!row) throw new HttpError(404, "作业文件不存在");
+  const object = await env.SUBMISSIONS.get(row.object_key);
+  if (!object || object.size !== row.file_size) throw new HttpError(409, "作业文件不可用");
+  const filename = downloadFilename(row);
+  await auditStatement(env.DB, {
+    actorId: account.id,
+    action: "submission.download",
+    targetType: "submission",
+    targetId: row.id,
+    result: "success",
+    metadata: { filename },
+  }).run();
+  return new Response(object.body, {
+    headers: {
+      "content-type": "application/octet-stream",
+      "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(filename)}`,
+    },
+  });
+}
+
 export async function handleSubmissionRoute(
   request: Request,
   env: Env,
@@ -275,13 +322,15 @@ export async function handleSubmissionRoute(
   const { pathname } = new URL(request.url);
   const createMatch = pathname.match(/^\/api\/assignments\/([^/]+)\/submission-uploads$/);
   const completeMatch = pathname.match(/^\/api\/submission-uploads\/([^/]+)\/complete$/);
-  if (!createMatch && !completeMatch) {
+  const downloadMatch = pathname.match(/^\/api\/submissions\/([^/]+)\/download$/);
+  if (!createMatch && !completeMatch && !downloadMatch) {
     if (pathname.startsWith("/api/submission-uploads/")) {
       return Response.json({ error: "上传地址无效" }, { status: 404 });
     }
     return null;
   }
   try {
+    if (downloadMatch && request.method === "GET") return await downloadSubmission(request, env, downloadMatch[1]);
     requireSameOrigin(request);
     if (createMatch && request.method === "POST") {
       return await createUpload(request, env, createMatch[1]);

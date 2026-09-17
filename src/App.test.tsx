@@ -14,7 +14,7 @@ type TestAccount = {
   isGroupLeader?: boolean;
 };
 
-function mockApi(initialAccount: TestAccount | null, logoutFails = false) {
+function mockApi(initialAccount: TestAccount | null, logoutFails = false, assignments: Array<Record<string, unknown>> = []) {
   let account = initialAccount;
   vi.stubGlobal(
     "fetch",
@@ -33,7 +33,11 @@ function mockApi(initialAccount: TestAccount | null, logoutFails = false) {
         return Response.json({ ok: true });
       }
       if (url.endsWith("/api/assignments")) {
-        return Response.json({ assignments: [] });
+        return Response.json({ assignments });
+      }
+      if (/\/api\/assignments\/[^/]+$/.test(url)) {
+        const id = url.split("/").at(-1);
+        return Response.json({ assignment: assignments.find((assignment) => assignment.id === id) });
       }
       if (url.endsWith("/api/assignment-options")) {
         return Response.json({ students: [] });
@@ -47,6 +51,22 @@ function mockApi(initialAccount: TestAccount | null, logoutFails = false) {
             dueAt: "2099-09-15T09:00:00.000Z",
             members: [
               { studentId: "student-1", name: "学生甲", submittedAt: "2026-09-14T01:00:00.000Z" },
+              { studentId: "student-2", name: "学生乙", submittedAt: null },
+            ],
+          }, {
+            id: "assignment-2", assignedOn: "2026-09-16", kind: "作业",
+            title: "9.16作业",
+            dueAt: "2099-09-16T09:00:00.000Z",
+            members: [
+              { studentId: "student-1", name: "学生甲", submittedAt: null },
+              { studentId: "student-2", name: "学生乙", submittedAt: null },
+            ],
+          }, {
+            id: "assignment-3", assignedOn: "2026-09-17", kind: "练习",
+            title: "9.16练习3",
+            dueAt: "2099-09-17T09:00:00.000Z",
+            members: [
+              { studentId: "student-1", name: "学生甲", submittedAt: null },
               { studentId: "student-2", name: "学生乙", submittedAt: null },
             ],
           }],
@@ -71,6 +91,7 @@ function mockApi(initialAccount: TestAccount | null, logoutFails = false) {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe("ClassDesk role-aware shell", () => {
@@ -111,7 +132,7 @@ describe("ClassDesk role-aware shell", () => {
     expect(await screen.findByText("一组")).not.toBeNull();
     expect(screen.getByRole("option", { name: "9.14练习2" })).not.toBeNull();
     expect(screen.getByText("学生乙")).not.toBeNull();
-    expect(screen.getByText("未交")).not.toBeNull();
+    expect(screen.getAllByText("未交").length).toBeGreaterThan(0);
   });
 
   it("lets a student switch between exercise and homework workspaces", async () => {
@@ -142,10 +163,36 @@ describe("ClassDesk role-aware shell", () => {
     render(<App />);
 
     fireEvent.click(await screen.findByRole("button", { name: "本组提交情况" }));
-    expect(await screen.findByText("学生乙")).not.toBeNull();
+    expect((await screen.findAllByText("学生乙")).length).toBeGreaterThan(0);
+    expect(screen.getByRole("heading", { name: "作业提交情况" })).not.toBeNull();
+    expect(screen.getByRole("heading", { name: "练习提交情况" })).not.toBeNull();
     expect(screen.getByText("9.14练习2")).not.toBeNull();
-    expect(screen.getByText("未交")).not.toBeNull();
+    expect(screen.getByText("9.16作业").compareDocumentPosition(screen.getByText("9.14练习2")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByText("9.16练习3").compareDocumentPosition(screen.getByText("9.14练习2")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getAllByText("未交").length).toBeGreaterThan(0);
     expect(screen.queryByText(/\.zip|\.rar|\.7z/)).toBeNull();
+  });
+
+  it("opens a recycled task in the normal edit form", async () => {
+    vi.spyOn(window, "scrollTo").mockImplementation(() => undefined);
+    mockApi({
+      id: "account-owner-local",
+      role: "owner",
+      identifier: "owner@classdesk.test",
+      displayName: "本地班长",
+    }, false, [{
+      id: "assignment-trashed", title: "补交练习", assignedOn: "2026-09-16", kind: "练习",
+      note: "延长提交", dueAt: "2099-09-18T10:00:00.000Z", status: "trashed",
+      expectedCount: 1, recycleUntil: "2099-09-19T10:00:00.000Z", targetStudentIds: [],
+    }]);
+    render(<App />);
+
+    fireEvent.click(await screen.findByRole("tab", { name: /回收站 1/ }));
+    fireEvent.click(screen.getByRole("button", { name: "编辑" }));
+
+    expect(await screen.findByDisplayValue("补交练习")).not.toBeNull();
+    expect(screen.getByRole("button", { name: "保存修改" })).not.toBeNull();
+    expect(screen.queryByRole("button", { name: "恢复" })).toBeNull();
   });
 
   it("returns to login after logout", async () => {

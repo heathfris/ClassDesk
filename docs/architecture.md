@@ -19,7 +19,7 @@ Windows / macOS 浏览器
         │
         └─ 短时效上传地址 ───────────→ R2 私有存储桶
 
-Cron Trigger ──→ Worker 清理到期作业文件
+Cron Trigger ──→ Worker 将到期任务移入回收站并清理到期任务文件
 ```
 
 V1 只有一个可部署应用、一个 D1 数据库和一个 R2 存储桶。没有传统服务器、Pages、PocketBase、KV、Durable Objects、Queues 或自建备份服务。
@@ -33,8 +33,8 @@ V1 只有一个可部署应用、一个 D1 数据库和一个 R2 存储桶。没
 | 托管 | Workers Static Assets | Cloudflare 当前推荐的新建全栈应用方式，页面与 API 一次部署 |
 | API | 单个 Cloudflare Worker | 规模只有一个班级，不拆微服务 |
 | 数据库 | Cloudflare D1 | 适合账号、任务、考勤、日志等关系数据 |
-| 文件 | Cloudflare R2 Standard | 私有保存作业压缩包，免费出站流量；7 天文件不使用有最低存储周期的 Infrequent Access |
-| 定时任务 | 一个 Cron Trigger | 定期清理到期文件和过期上传尝试 |
+| 文件 | Cloudflare R2 Standard | 私有保存作业压缩包，免费出站流量；回收站仅保留 48 小时，不使用有最低存储周期的 Infrequent Access |
+| 定时任务 | 一个 Cron Trigger | 将截止任务移入回收站、清理满 48 小时的任务及关联文件，并清理过期上传尝试 |
 | 会话 | D1 会话表 + HttpOnly Cookie | 支持学号登录、30 天滚动登录和主动失效 |
 | 密码 | Worker Web Crypto PBKDF2 | 不保存明文密码；参数在实现前通过安全测试固定 |
 | 作业 ZIP | 管理员浏览器流式生成 | 已上传文件本身是压缩包，不在服务器重复打包和暂存 |
@@ -69,7 +69,7 @@ Cloudflare 当前建议新项目使用 Workers Static Assets。静态页面可�
 ## 5. 下载和导出
 
 - 单个文件下载由 Worker 校验老师或班长身份后，从私有 R2 流式返回。
-- 批量下载由浏览器取得每个当前有效提交，并按需求中的目录结构流式写入外层 ZIP。
+- 批量下载由浏览器取得每个当前有效提交，并按需求中的目录结构流式写入外层 ZIP；外层压缩包名和组目录名只以安全模板替换 `{taskName}`、`{taskDate}`、`{taskType}`、`{sequence}`、`{groupName}`，不执行脚本。
 - 压缩模式使用“存储”，不再次压缩 `.zip`、`.rar`、`.7z`。
 - Excel 页面读取业务 JSON 和只读模板副本，在浏览器生成新文件。
 - 两类 Excel 生成后都必须用真实模板执行自动结构检查和人工打开检查。
@@ -115,7 +115,7 @@ Cloudflare 当前建议新项目使用 Workers Static Assets。静态页面可�
 - R2 Standard Free：每月 10 GB-month、1,000,000 次 Class A、10,000,000 次 Class B，互联网出站免费。
 - Free 账号经 Worker 的请求体上限为 100 MB，因此 100 MiB 作业不穿过 Worker，使用 R2 直传。
 
-以 36 人、单任务约 200 MB、文件只保留 7 天的规模估算，正常使用远低于这些免费额度；仍需在 Cloudflare 后台设置用量提醒并观察首周真实数据。
+以 36 人、单任务约 200 MB、任务在截止后仅于回收站保留 48 小时的规模估算，正常使用远低于这些免费额度；仍需在 Cloudflare 后台设置用量提醒并观察首周真实数据。
 
 ## 9. 当前状态与剩余阶段
 
