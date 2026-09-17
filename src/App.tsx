@@ -78,9 +78,51 @@ function Login({ onLogin }: { onLogin: (account: Account) => void }) {
   );
 }
 
+function ChangePassword({ onClose }: { onClose: () => void }) {
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    setError("");
+    setMessage("");
+    setSubmitting(true);
+    try {
+      await api("/api/auth/change-password", {
+        method: "POST",
+        body: JSON.stringify({ currentPassword: form.get("currentPassword"), newPassword: form.get("newPassword") }),
+      });
+      setMessage("密码已修改");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "修改失败，请重试");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return <div className="account-dialog-backdrop" role="presentation">
+    <section className="account-dialog" role="dialog" aria-modal="true" aria-labelledby="change-password-title">
+      <form onSubmit={submit}>
+        <h2 id="change-password-title">修改密码</h2>
+        <label>当前密码<input name="currentPassword" type="password" autoComplete="current-password" required /></label>
+        <label>新密码（至少 4 位）<input name="newPassword" type="password" autoComplete="new-password" minLength={4} required /></label>
+        {error && <p className="error" role="alert">{error}</p>}
+        {message && <p className="success" role="status">{message}</p>}
+        <div className="form-actions">
+          <button type="button" className="secondary" onClick={onClose}>关闭</button>
+          <button className="primary" disabled={submitting}>{submitting ? "保存中…" : "保存新密码"}</button>
+        </div>
+      </form>
+    </section>
+  </div>;
+}
+
 function Dashboard({ account, onLogout, logoutError }: { account: Account; onLogout: () => void; logoutError: string }) {
   const isAdmin = account.role !== "student";
   const [view, setView] = useState<WorkspaceView>(isAdmin ? "tasks" : "practice");
+  const [changingPassword, setChangingPassword] = useState(false);
   const studentItems: NavigationItem[] = [
     { id: "practice", label: "练习", enabled: true },
     { id: "homework", label: "作业", enabled: true },
@@ -119,7 +161,10 @@ function Dashboard({ account, onLogout, logoutError }: { account: Account; onLog
         <div className="sidebar-account">
           <span className="account-avatar">{account.displayName.slice(0, 1)}</span>
           <div><strong>{account.displayName}</strong><span>{roleLabel}</span></div>
-          <button className="text-button" onClick={onLogout}>退出登录</button>
+          <div className="sidebar-account-actions">
+            <button className="text-button" onClick={() => setChangingPassword(true)}>修改密码</button>
+            <button className="text-button" onClick={onLogout}>退出登录</button>
+          </div>
         </div>
       </aside>
       <section className="workspace-content">
@@ -137,6 +182,7 @@ function Dashboard({ account, onLogout, logoutError }: { account: Account; onLog
         {isAdmin && view === "submissions" && <SubmissionStatus />}
         {isAdmin && view === "students" && <StudentManagement />}
       </section>
+      {changingPassword && <ChangePassword onClose={() => setChangingPassword(false)} />}
     </main>
   );
 }

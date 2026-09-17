@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import App from "./App";
@@ -32,6 +32,7 @@ function mockApi(initialAccount: TestAccount | null, logoutFails = false, assign
         account = null;
         return Response.json({ ok: true });
       }
+      if (url.endsWith("/api/auth/change-password")) return Response.json({ ok: true });
       if (url.endsWith("/api/assignments")) {
         return Response.json({ assignments });
       }
@@ -210,6 +211,27 @@ describe("ClassDesk role-aware shell", () => {
     expect(screen.getByText("9.16练习3").compareDocumentPosition(screen.getByText("9.14练习2")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getAllByText("未交").length).toBeGreaterThan(0);
     expect(screen.queryByText(/\.zip|\.rar|\.7z/)).toBeNull();
+  });
+
+  it("lets a signed-in account change its password", async () => {
+    mockApi({
+      id: "account-student-local",
+      role: "student",
+      identifier: "20230001",
+      displayName: "学生甲",
+    });
+    render(<App />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "修改密码" }));
+    fireEvent.change(screen.getByLabelText("当前密码"), { target: { value: "1234" } });
+    fireEvent.change(screen.getByLabelText("新密码（至少 4 位）"), { target: { value: "5678" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存新密码" }));
+
+    await waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([input, init]) =>
+      String(input).endsWith("/api/auth/change-password")
+      && typeof init?.body === "string"
+      && init.body.includes("5678"),
+    )).toBe(true));
   });
 
   it("opens a recycled task in the normal edit form", async () => {
