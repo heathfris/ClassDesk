@@ -28,27 +28,27 @@ input:focus { border-color: #2f5e8e; box-shadow: 0 0 0 3px #2f5e8e20; }
 .text-button:hover { text-decoration: underline; }
 .loading { min-height: 100vh; display: grid; place-items: center; color: #69758a; }
 .workspace-shell { min-height: 100vh; display: grid; grid-template-columns: 260px minmax(0, 1fr); background: #eef2f5; }
-.workspace-sidebar { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; padding: 34px 22px 24px; color: #dbe4ec; background: #16243a; }
+.workspace-sidebar { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; padding: 34px 22px 24px; color: #dcece2; background: #163a2a; }
 .sidebar-brand { padding: 0 12px 30px; border-bottom: 1px solid #ffffff18; }
 .sidebar-brand strong, .sidebar-brand span { display: block; }
 .sidebar-brand strong { color: #fff; font-size: 24px; letter-spacing: -.04em; }
-.sidebar-brand span { margin-top: 8px; color: #8092a8; font-size: 9px; font-weight: 700; letter-spacing: .18em; }
+.sidebar-brand span { margin-top: 8px; color: #8aa99a; font-size: 9px; font-weight: 700; letter-spacing: .18em; }
 .workspace-sidebar nav { flex: 1; padding-top: 28px; }
-.workspace-sidebar nav > p { margin: 0 12px 12px; color: #71849b; font-size: 10px; font-weight: 700; letter-spacing: .14em; }
-.workspace-sidebar nav button, .nav-pending { width: 100%; min-height: 44px; display: flex; align-items: center; justify-content: space-between; border: 0; border-radius: 7px; padding: 0 12px; color: #aebccc; background: transparent; font-size: 14px; text-align: left; }
-.workspace-sidebar nav button::before, .nav-pending::before { content: ""; width: 5px; height: 5px; margin-right: 11px; border-radius: 50%; background: #50647d; }
+.workspace-sidebar nav > p { margin: 0 12px 12px; color: #799d8a; font-size: 10px; font-weight: 700; letter-spacing: .14em; }
+.workspace-sidebar nav button, .nav-pending { width: 100%; min-height: 44px; display: flex; align-items: center; justify-content: space-between; border: 0; border-radius: 7px; padding: 0 12px; color: #b5c9bd; background: transparent; font-size: 14px; text-align: left; }
+.workspace-sidebar nav button::before, .nav-pending::before { content: ""; width: 5px; height: 5px; margin-right: 11px; border-radius: 50%; background: #517766; }
 .workspace-sidebar nav button span, .nav-pending span { flex: 1; }
 .workspace-sidebar nav button:hover { color: #fff; background: #ffffff0b; }
-.workspace-sidebar nav button.active { color: #fff; background: #2d5c80; box-shadow: inset 3px 0 #75b6b0; }
-.workspace-sidebar nav button.active::before { background: #9bd0ca; }
+.workspace-sidebar nav button.active { color: #fff; background: #2d6a4c; box-shadow: inset 3px 0 #81c7a5; }
+.workspace-sidebar nav button.active::before { background: #ace0bf; }
 .nav-pending { opacity: .58; cursor: default; }
-.nav-pending small { border-radius: 999px; padding: 2px 6px; color: #95a5b7; background: #ffffff0b; font-size: 9px; }
+.nav-pending small { border-radius: 999px; padding: 2px 6px; color: #9db5a8; background: #ffffff0b; font-size: 9px; }
 .sidebar-account { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; align-items: center; gap: 10px; border-top: 1px solid #ffffff18; padding: 20px 6px 0; }
-.account-avatar { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 9px; color: #17324b; background: #9bd0ca; font-weight: 800; }
+.account-avatar { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 9px; color: #173d2c; background: #ace0bf; font-weight: 800; }
 .sidebar-account strong, .sidebar-account div span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sidebar-account strong { color: #f5f8fb; font-size: 13px; }
-.sidebar-account div span { margin-top: 3px; color: #8294a9; font-size: 11px; }
-.sidebar-account .text-button { min-height: 36px; padding: 0 4px; color: #9cafc1; font-size: 12px; }
+.sidebar-account div span { margin-top: 3px; color: #8da99a; font-size: 11px; }
+.sidebar-account .text-button { min-height: 36px; padding: 0 4px; color: #aec7b8; font-size: 12px; }
 .workspace-content { min-width: 0; padding: 0 48px 72px; }
 .workspace-topbar { height: 112px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #ced8e1; }
 .workspace-topbar p { margin: 0 0 8px; color: #7890a7; font-size: 10px; font-weight: 800; letter-spacing: .16em; }
