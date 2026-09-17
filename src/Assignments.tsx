@@ -288,13 +288,22 @@ export default function Assignments({ role, kindFilter }: { role: Role; kindFilt
           <label className="assignment-note">备注（学生可见）<textarea maxLength={500} rows={3} value={note} onChange={(event) => setNote(event.target.value)} placeholder="例如：完成首页设计并提交压缩包" /></label>
           <fieldset>
             <legend>应交名单 <span>{selected.length} / {students.length}</span></legend>
-            <div className="roster-grid">
-              {students.map((student) => (
-                <label className="student-option" key={student.id}>
-                  <input type="checkbox" checked={selected.includes(student.id)} onChange={() => setSelected((current) => current.includes(student.id) ? current.filter((id) => id !== student.id) : [...current, student.id])} />
-                  <span>{student.name}<small>{student.groupNumber}组 · {student.studentNumber}</small></span>
-                </label>
-              ))}
+            <div className="roster-groups">
+              {[1, 2, 3, 4, 5, 6].map((groupNumber) => {
+                const groupStudents = students.filter((student) => student.groupNumber === groupNumber);
+                if (!groupStudents.length) return null;
+                return <section className="roster-group" role="group" aria-label={`${groupNumber}组应交名单`} key={groupNumber}>
+                  <h3>{groupNumber}组 <span>{groupStudents.length} 人</span></h3>
+                  <div className="roster-grid">
+                    {groupStudents.map((student) => (
+                      <label className="student-option" key={student.id}>
+                        <input type="checkbox" checked={selected.includes(student.id)} onChange={() => setSelected((current) => current.includes(student.id) ? current.filter((id) => id !== student.id) : [...current, student.id])} />
+                        <span>{student.name}<small>{student.studentNumber}</small></span>
+                      </label>
+                    ))}
+                  </div>
+                </section>;
+              })}
             </div>
           </fieldset>
           {error && <p className="error" role="alert">{error}</p>}
