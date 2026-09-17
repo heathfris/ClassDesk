@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import Assignments from "./Assignments";
@@ -13,7 +13,19 @@ const student = {
   defaultExpected: true,
 };
 
-function mockApi(status: "draft" | "published" | "trashed" = "draft", dueAt = "2026-09-15T09:00:00.000Z") {
+const groupTwoStudent = {
+  id: "student-local-002",
+  name: "学生乙",
+  studentNumber: "20230002",
+  groupNumber: 2,
+  defaultExpected: true,
+};
+
+function mockApi(
+  status: "draft" | "published" | "trashed" = "draft",
+  dueAt = "2026-09-15T09:00:00.000Z",
+  options = [student],
+) {
   const requests: Array<{ url: string; method: string; body?: Record<string, unknown> }> = [];
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === "string" ? input : input.toString();
@@ -23,7 +35,7 @@ function mockApi(status: "draft" | "published" | "trashed" = "draft", dueAt = "2
       method,
       body: typeof init?.body === "string" ? JSON.parse(init.body) : undefined,
     });
-    if (url.endsWith("/api/assignment-options")) return Response.json({ students: [student] });
+    if (url.endsWith("/api/assignment-options")) return Response.json({ students: options });
     if (url.endsWith("/api/assignments") && method === "GET") {
       return Response.json({ assignments: [{
         id: "assignment-local",
@@ -60,6 +72,16 @@ describe("assignment screens", () => {
     mockApi();
     render(<Assignments role="owner" />);
     expect(await screen.findByRole("checkbox", { name: /学生甲/ })).toHaveProperty("checked", true);
+  });
+
+  it("groups the expected roster before listing students", async () => {
+    mockApi("draft", "2026-09-15T09:00:00.000Z", [student, groupTwoStudent]);
+    render(<Assignments role="owner" />);
+
+    const groupOne = await screen.findByRole("group", { name: "1组应交名单" });
+    const groupTwo = screen.getByRole("group", { name: "2组应交名单" });
+    expect(within(groupOne).getByRole("checkbox", { name: /学生甲/ })).not.toBeNull();
+    expect(within(groupTwo).getByRole("checkbox", { name: /学生乙/ })).not.toBeNull();
   });
 
   it("saves the selected student IDs in a draft", async () => {

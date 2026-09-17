@@ -117,6 +117,11 @@ select { width: 100%; border: 1px solid #cfd6e1; border-radius: 3px; padding: 13
 fieldset { margin: 30px 0 0; border: 0; border-top: 1px solid #d8dee8; padding: 24px 0 0; }
 legend { padding: 0 18px 0 0; font-weight: 700; }
 legend span { margin-left: 8px; color: #69758a; font-size: 12px; }
+.roster-groups { display: grid; gap: 18px; }
+.roster-group { border-top: 1px solid #e0e5ed; padding-top: 14px; }
+.roster-group:first-child { border-top: 0; padding-top: 0; }
+.roster-group h3 { margin: 0 0 10px; color: #35516f; font-size: 14px; }
+.roster-group h3 span { margin-left: 6px; color: #8792a4; font-size: 12px; font-weight: 400; }
 .roster-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
 .student-option { grid-template-columns: 18px 1fr; align-items: start; gap: 10px; border: 1px solid #e0e5ed; padding: 12px; font-weight: 500; }
 .student-option input { width: 16px; margin: 2px 0 0; }
