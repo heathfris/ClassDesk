@@ -1,5 +1,6 @@
 import { handleAuthRoute } from "./auth/routes";
 import { cleanupExpiredAssignments, handleAssignmentRoute } from "./assignments/routes";
+import { handleStudentRoute } from "./students/routes";
 import { cleanupExpiredSubmissions, handleSubmissionRoute } from "./submissions/routes";
 
 export async function handleRequest(
@@ -16,6 +17,10 @@ export async function handleRequest(
     const authResponse = await handleAuthRoute(request, env);
     if (authResponse) {
       return authResponse;
+    }
+    const studentResponse = await handleStudentRoute(request, env);
+    if (studentResponse) {
+      return studentResponse;
     }
     const submissionResponse = await handleSubmissionRoute(request, env);
     if (submissionResponse) {
