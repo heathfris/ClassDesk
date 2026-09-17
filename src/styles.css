@@ -48,7 +48,15 @@ input:focus { border-color: #2f5e8e; box-shadow: 0 0 0 3px #2f5e8e20; }
 .sidebar-account strong, .sidebar-account div span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sidebar-account strong { color: #f5f8fb; font-size: 13px; }
 .sidebar-account div span { margin-top: 3px; color: #8294a9; font-size: 11px; }
-.sidebar-account .text-button { min-height: 36px; padding: 0 4px; color: #9cafc1; font-size: 12px; }
+.sidebar-account-actions { display: grid; gap: 2px; }
+.sidebar-account .text-button { min-height: 22px; padding: 0 4px; color: #9cafc1; font-size: 12px; }
+.account-dialog-backdrop { position: fixed; z-index: 10; inset: 0; display: grid; place-items: center; padding: 24px; background: #13243a80; }
+.account-dialog { width: min(420px, 100%); border: 1px solid #d5dee7; border-radius: 12px; padding: 26px; background: #fff; box-shadow: 0 24px 80px #12203340; }
+.account-dialog h2 { margin: 0 0 18px; }
+.account-dialog form { display: grid; gap: 14px; }
+.account-dialog label { display: grid; gap: 6px; color: #52667d; font-size: 13px; }
+.account-dialog .form-actions { margin-top: 4px; }
+.account-dialog .secondary { margin-top: 0; }
 .workspace-content { min-width: 0; padding: 0 48px 72px; }
 .workspace-topbar { height: 112px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #ced8e1; }
 .workspace-topbar p { margin: 0 0 8px; color: #7890a7; font-size: 10px; font-weight: 800; letter-spacing: .16em; }

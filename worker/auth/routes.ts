@@ -52,8 +52,8 @@ function requiredString(
 
 export function readNewPassword(body: Record<string, unknown>): string {
   const password = requiredString(body, "newPassword");
-  if (password.length < 8) {
-    throw new HttpError(400, "新密码至少需要 8 个字符");
+  if (password.length < 4) {
+    throw new HttpError(400, "新密码至少需要 4 个字符");
   }
   return password;
 }
