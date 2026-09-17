@@ -1,57 +1,60 @@
 # AGENTS.md
 
-## Project
+## 指令范围
 
-This repository is for **ClassDesk**, a class workflow tool for attendance, leave records, assignment collection, standardized naming, and administrator export.
+本文件适用于 `D:\project_codex\260912_classdesk_flow_schoolwork`。更具体目录中的 `AGENTS.md` 优先；用户当前明确要求优先于历史记录和默认流程。
 
-## Working Agreement
+## 项目基线
 
-- Use Simplified Chinese for user-facing communication and interface copy.
-- Discussion, requirements alignment, planning, and implementation are separate stages.
-- Do not create application code, scaffold frameworks, install dependencies, or choose deployment services until the user explicitly says to start implementation.
-- A request to discuss, investigate, compare, design, or formally start the project is not implementation authorization.
-- Before implementation, confirm the observable acceptance criteria and inspect the real attendance workbook, roster, naming examples, and expected export structure.
-- Make the smallest change that satisfies the currently approved stage. Do not add speculative features.
-- Do not commit, push, publish, deploy, or create a pull request unless the user explicitly requests that action.
-- Treat `docs/requirements.md` as the approved V1 business baseline. If a later discussion changes it, update the document before implementation.
-- Multiple Codex tasks may work on independent subsystems only when useful. Each task must read this file and `docs/requirements.md`, stay within its assigned files, and report decisions or conflicts to the main task.
-- Specialist task instructions live in `docs/agents/assignments/AGENTS.md`, `docs/agents/attendance-excel/AGENTS.md`, and `docs/agents/cloudflare/AGENTS.md`.
+ClassDesk 是潍坊学院 2023 级数字媒体技术班的单班级工作台，覆盖账号登录、任务发布、作业收集、提交查看、批量导出、学生管理，以及后续的考勤、请假和 Excel 台账。
 
-## Current Domain Facts
+- 远端主线是 `origin/main`；开始工作前检查 Git 状态、当前提交和远端是否有新提交。
+- 当前同步基线为 `main@dcc023f`，已包含账号、任务、提交、导出/回收站和学生管理能力。
+- 现役架构为 Cloudflare Worker + Static Assets + D1 + 私有 R2 + Cron；正式域名为 `classdesk.date`，`workers.dev` 是回退入口。
+- 腾讯云方向已中止；`codex/archive/tencent-cloudbase-migration` 仅作历史归档，不得合并、覆盖或删除，除非用户明确授权。
+- 业务规则以当前 worktree 的 `docs/requirements.md`、`docs/architecture.md` 为准。
 
-- The class currently has 36 enrolled students divided into 6 groups.
-- Ten students are generally exempt from assignments because of postgraduate or civil-service exam preparation.
-- One additional student currently receives similar non-submission treatment for personal reasons.
-- Groups 1-5 contain the current regular assignment roster of 25 students. Group 6 contains the 11 students who currently do not submit assignments.
-- The class monitor handles attendance and collects assignments before sending organized results to the teacher.
-- The class monitor and teacher are intended administrators.
-- Typical submissions are design files or frontend-code archives and average about 20 MB each.
+## 工作方式
 
-Do not hard-code 25 as the permanent class size. Preserve all enrolled students and model whether each student is expected for a specific attendance session or assignment. Historical expectations must not change when a student's later status changes.
+- 用户界面、提示和面向用户的说明使用简体中文；代码、命令、路径和 API 标识保持 English。
+- 用户未明确授权实现时，只做只读检查、方案或审阅；明确要求同步、修改或修复后，继续到验证完成。
+- 每次开始先检查 Git 状态。保留无关用户改动、`outputs/` 和真实资料；不得用 reset、强制覆盖或大范围清理处理它们。
+- 变更前定义文件范围和可观察验收条件。行为改动先写或更新最小相关测试，再实施最小修复。
+- 不做未经请求的重构、依赖安装、功能扩张、云架构替换或数据清理。
+- Git 操作、云操作、数据库迁移、部署和同文件修改必须串行；仅在文件范围完全独立时并行。
 
-## Product Boundaries
+## 当前业务事实
 
-- The platform should become the single normal submission channel; exceptions must remain visible and auditable.
-- Students should not control final exported filenames. Preserve the original filename as metadata and generate the teacher-facing name from the assignment and roster data.
-- Batch export must follow the teacher's confirmed folder and filename conventions.
-- AI image processing is optional assistance, not a source of truth. It may extract a proposed student name and leave time, but a human administrator must confirm the result before attendance data changes.
-- Attendance workbook integration must use the real supplied template. Preserve its layout, formulas, styles, personal data, and original file unless the user explicitly approves a replacement.
-- Do not send leave-note images, names, attendance records, or other personal data to an external service without explicit approval of that service and data flow.
-- Never commit real student data, leave notes, uploaded assignments, credentials, tokens, generated archives, or local databases.
+- 班级有 36 名在册学生，分为 6 个组。组 1–5 当前为常规应交范围；组 6 中有考公考研或长期请假学生，默认不应交，但必须保留账号与历史。
+- 不得把 25 名常规应交学生写死为永久人数。发布任务时保存应交名单和组别快照，人员状态变化不得改写历史任务。
+- 班长和教师是管理员；学生管理接口仅允许 `owner`、`teacher`。组长仍是学生账号，通过 `is_group_leader` 标记获得本组提交概览，不能获得管理员能力。
+- 学生上传仅接收 `.zip`、`.rar`、`.7z`，单文件不超过 100 MiB。原始文件名仅作元数据；教师导出文件名与目录由任务、分组和学生资料生成。
+- 作业/练习截止后进入回收站；回收站内任务与关联文件 48 小时后自动清理。物理文件清理必须同时维护 D1 记录与 R2 对象状态。
 
-## Implementation Discipline
+## 已实现与未实现
 
-- Prefer a single deployable application and existing platform capabilities over custom infrastructure.
-- Treat authentication, authorization, file validation, upload limits, data backup, and private file access as required before real-class use.
-- Keep AI, reminders, automated messaging, multi-class support, and advanced analytics outside the first usable version unless explicitly promoted into scope.
-- For behavior changes, write the smallest focused test first, confirm it fails for the intended reason, implement the minimum fix, and rerun the relevant suite.
-- Test large-file upload and batch export with realistic file sizes before claiming readiness.
-- Render and inspect the supported desktop interfaces on Windows and macOS before claiming UI completion.
-- Reopen generated Excel and ZIP artifacts and verify their actual contents, filenames, and structure.
+- 已实现：登录、滚动会话、角色授权、密码修改、学生账号创建/编辑/启停用/重置密码、任务草稿/发布/编辑/回收站、应交名单快照、压缩包上传/重提、提交状态、组长本组概览、管理员下载和浏览器 ZIP 导出。
+- 学生初始密码和管理员重置密码为学号后四位；用户自助修改密码至少 4 个字符。不得把这些规则与生产账号状态混为一谈。
+- 未完成或未完成全量验收：考勤、请假、完成率台账、两类 Excel、完整学生资料初始化、审计日志界面，以及全班真实浏览器验收。
 
-## Git Hygiene
+## 数据、安全与授权
 
-- Inspect `git status` before editing and before reporting completion.
-- Preserve unrelated user changes and untracked files.
-- Stage only paths confirmed by the user when a commit is requested.
-- A local commit is not permission to push.
+- 不得提交、推送或公开真实学生资料、学号、作业、导出文件、Excel、假条、Cookie、Token、密钥、生成压缩包或本地数据库。
+- 任何真实数据的导入、更新、停用、删除、上传或下载，均需用户明确授权；测试数据不得伪装为真实业务数据。
+- Excel 必须从真实模板的副本生成，保留原模板布局、公式、样式和个人资料，除非用户明确授权替换。
+- 假条图像和其他个人信息不得发送至外部 AI 服务；如需启用 AI，先取得用户对服务和数据流的明确许可。
+- 认证、授权、私有文件访问、上传验证、上传限制、备份与审计是上线前必要条件。不能因为界面可用就声称全量生产可用。
+
+## Cloudflare 与清理规则
+
+- 交接材料只能作为外部证据；不得仅凭文字认定部署或清理成功，必要时做最小只读验证。
+- Cloudflare 或腾讯云资源的创建、购买、删除、迁移、配置变更和部署，均需单独明确授权。
+- 若 R2 清理队列、D1 状态、Cron 运行记录或 R2 实物对象矛盾，立即停止写操作并报告阻塞；不得手工批量删除对象。
+- Cloudflare 在任何替代架构完成完整验收前均保留为回退版本。
+
+## Git 与交付
+
+- 未获明确授权，不得 commit、push、merge、创建 PR、部署或发布。一次“提交”必须先确认是学生作业提交还是 Git 提交；本地 commit 不等于允许 push。
+- 需要提交时，只暂存用户确认的路径；绝不暂存真实数据、`outputs/` 或无关文件。
+- 完成前至少检查 Git 状态，并运行与变更最接近的测试、构建或只读验证；不要输出完整源码、完整日志或长 diff。
+- 重大阶段完成后，更新 `HANDOFF.md`：记录基线、已完成事项、验证证据、风险和下一步。若文档未被要求提交，保持本地改动即可。
