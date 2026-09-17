@@ -32,6 +32,7 @@ function AssignmentCard({ assignment }: { assignment: GroupAssignment }) {
 export default function GroupSubmissions() {
   const [assignments, setAssignments] = useState<GroupAssignment[]>([]);
   const [groupNumber, setGroupNumber] = useState<number>();
+  const [kindTab, setKindTab] = useState<"作业" | "练习">("作业");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
 
@@ -60,17 +61,21 @@ export default function GroupSubmissions() {
       .filter((assignment) => assignment.kind === kind)
       .sort((left, right) => new Date(right.dueAt).getTime() - new Date(left.dueAt).getTime()),
   }));
+  const selectedSection = sections.find((section) => section.kind === kindTab) ?? sections[0];
   return (
     <div className="group-submissions">
       <div className="group-summary"><span>{groupNumber}组</span><p>仅显示姓名、提交状态和最后提交时间。</p></div>
-      {assignments.length ? sections.map((section) => (
-        <section className="group-submission-section" key={section.kind}>
-          <h2>{section.title}</h2>
-          {section.assignments.length
-            ? section.assignments.map((assignment) => <AssignmentCard assignment={assignment} key={assignment.id} />)
-            : <p className="group-empty">当前没有{section.kind}提交记录。</p>}
+      {assignments.length ? <>
+        <div className="group-submission-tabs" role="tablist" aria-label="本组提交情况分类">
+          {sections.map((section) => <button key={section.kind} type="button" role="tab" aria-selected={kindTab === section.kind} onClick={() => setKindTab(section.kind)}>{section.title}</button>)}
+        </div>
+        <section className="group-submission-section">
+          <h2>{selectedSection.title}</h2>
+          {selectedSection.assignments.length
+            ? selectedSection.assignments.map((assignment) => <AssignmentCard assignment={assignment} key={assignment.id} />)
+            : <p className="group-empty">当前没有{selectedSection.kind}提交记录。</p>}
         </section>
-      )) : <section className="module-placeholder"><h2>暂无任务</h2><p>当前没有需要查看的本组提交记录。</p></section>}
+      </> : <section className="module-placeholder"><h2>暂无任务</h2><p>当前没有需要查看的本组提交记录。</p></section>}
     </div>
   );
 }

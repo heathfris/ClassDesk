@@ -63,6 +63,9 @@ input:focus { border-color: #2f5e8e; box-shadow: 0 0 0 3px #2f5e8e20; }
 .group-summary { display: flex; align-items: center; gap: 12px; }
 .group-summary > span { border-radius: 6px; padding: 7px 10px; color: #245f57; background: #dff0ea; font-weight: 800; }
 .group-summary p { margin: 0; color: #718096; font-size: 13px; }
+.group-submission-tabs { display: flex; gap: 8px; border-bottom: 1px solid #d5dee7; }
+.group-submission-tabs button { border: 0; border-bottom: 2px solid transparent; padding: 9px 4px; color: #718096; background: transparent; font: inherit; font-weight: 700; cursor: pointer; }
+.group-submission-tabs button[aria-selected="true"] { border-color: #2f668f; color: #244a70; }
 .group-submission-section { display: grid; gap: 12px; }
 .group-submission-section > h2 { margin: 6px 0 0; color: #244a70; font-size: 17px; }
 .group-empty { margin: 0; padding: 18px 26px; color: #718096; border: 1px dashed #d5dee7; border-radius: 12px; background: #fff; }
@@ -79,6 +82,20 @@ input:focus { border-color: #2f5e8e; box-shadow: 0 0 0 3px #2f5e8e20; }
 .member-state.done { color: #226153; background: #dff0ea; }
 .member-state.missing { color: #8a5b1c; background: #f6ead6; }
 .submission-status { display: grid; gap: 22px; padding: 28px 0 72px; }
+.student-management { display: grid; gap: 22px; padding: 28px 0 72px; }
+.student-form-card, .student-list { border: 1px solid #d5dee7; border-radius: 12px; padding: 24px 26px; background: #fff; }
+.student-form-card h2, .student-list h2 { margin: 5px 0 18px; }
+.student-form { display: grid; gap: 14px; }
+.student-form > label, .student-filters label { display: grid; gap: 6px; color: #52667d; font-size: 13px; }
+.student-check { align-self: end; display: flex; gap: 7px; align-items: center; color: #52667d; font-size: 13px; }
+.student-filters { display: flex; gap: 12px; margin: 0 0 16px; }
+.student-filters select { min-width: 110px; }
+.student-list { overflow: auto; }
+.student-list table { width: 100%; border-collapse: collapse; }
+.student-list th, .student-list td { padding: 12px 8px; border-bottom: 1px solid #edf1f4; text-align: left; font-size: 13px; }
+.student-list th { color: #7a899a; font-size: 11px; }
+.student-list small { color: #718096; }
+.student-actions { display: flex; gap: 6px; white-space: nowrap; }
 .submission-overview { display: flex; align-items: end; justify-content: space-between; gap: 28px; border: 1px solid #d5dee7; border-radius: 12px; padding: 24px 26px; background: #fff; }
 .submission-overview label { width: min(360px, 100%); margin: 0; }
 .submission-overview div { display: grid; grid-template-columns: auto auto; align-items: baseline; gap: 4px 14px; text-align: right; }

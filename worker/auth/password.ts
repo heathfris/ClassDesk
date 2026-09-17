@@ -54,14 +54,20 @@ function equalBytes(left: Uint8Array, right: Uint8Array): boolean {
   return difference === 0;
 }
 
-export async function hashPassword(password: string): Promise<string> {
-  if (password.length < 8) {
-    throw new Error("密码至少需要 8 个字符");
-  }
-
+async function encodePassword(password: string): Promise<string> {
   const salt = crypto.getRandomValues(new Uint8Array(SALT_BYTES));
   const hash = await derive(password, salt, ITERATIONS);
   return `${ALGORITHM}$${ITERATIONS}$${toBase64(salt)}$${toBase64(hash)}`;
+}
+
+export async function hashPassword(password: string): Promise<string> {
+  if (password.length < 8) throw new Error("密码至少需要 8 个字符");
+  return encodePassword(password);
+}
+
+export async function hashInitialPassword(password: string): Promise<string> {
+  if (!/^\d{4}$/.test(password)) throw new Error("初始密码必须是学号后四位");
+  return encodePassword(password);
 }
 
 export async function verifyPassword(

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { hashPassword, verifyPassword } from "./password";
+import { hashInitialPassword, hashPassword, verifyPassword } from "./password";
 
 const INITIAL_PASSWORD_HASH =
   "pbkdf2_sha256$100000$ISIjJCUmJygpKissLS4vMA==$ufCKgNr84Po67/uNvdx9X7vaDNsQekMCKOmoDhC+K7c=";
@@ -40,6 +40,12 @@ describe("password hashing", () => {
     await expect(hashPassword("short")).rejects.toThrow(
       "密码至少需要 8 个字符",
     );
+  });
+
+  it("hashes a four-digit initial password for administrator resets", async () => {
+    const encoded = await hashInitialPassword("0001");
+    await expect(verifyPassword("0001", encoded)).resolves.toBe(true);
+    await expect(hashInitialPassword("12345")).rejects.toThrow("初始密码必须是学号后四位");
   });
 
   it("rejects malformed stored hashes", async () => {

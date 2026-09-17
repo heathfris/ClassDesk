@@ -161,7 +161,7 @@ async function groupSubmissions(db: D1Database, account: CurrentAccount): Promis
   if (account.role !== "student" || !account.isGroupLeader || !account.groupNumber) {
     throw new HttpError(403, "只有组长可以查看本组提交情况");
   }
-  const cutoff = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString();
+  const now = new Date().toISOString();
   const { results } = await db.prepare(
     `SELECT assignments.id AS assignment_id, assignments.title, assignments.assigned_on,
             assignments.kind, assignments.due_at, assignments.export_sequence,
@@ -174,12 +174,12 @@ async function groupSubmissions(db: D1Database, account: CurrentAccount): Promis
      LEFT JOIN submissions
        ON submissions.assignment_id = assignments.id
       AND submissions.student_id = assignment_targets.student_id
-     WHERE (assignments.status = 'published' OR (assignments.status = 'trashed' AND assignments.recycle_until > ?1))
-       AND assignments.due_at >= ?1
+     WHERE assignments.deleted_at IS NULL
+       AND (assignments.status = 'published' OR (assignments.status = 'trashed' AND assignments.recycle_until > ?1))
        AND assignment_targets.group_number_snapshot = ?2
        AND assignment_targets.is_expected = 1
      ORDER BY assignments.due_at DESC, students.attendance_order`,
-  ).bind(cutoff, account.groupNumber).all<GroupSubmissionRow>();
+  ).bind(now, account.groupNumber).all<GroupSubmissionRow>();
   const assignments = new Map<string, {
     id: string;
     title: string;
@@ -208,6 +208,7 @@ async function groupSubmissions(db: D1Database, account: CurrentAccount): Promis
 }
 
 async function administratorSubmissions(db: D1Database): Promise<Response> {
+  const now = new Date().toISOString();
   const { results } = await db.prepare(
     `SELECT assignments.id AS assignment_id, assignments.title, assignments.assigned_on,
             assignments.kind, assignments.due_at, assignments.export_sequence,
@@ -220,11 +221,11 @@ async function administratorSubmissions(db: D1Database): Promise<Response> {
      LEFT JOIN submissions
        ON submissions.assignment_id = assignments.id
       AND submissions.student_id = assignment_targets.student_id
-     WHERE assignments.status = 'published'
-       AND assignments.deleted_at IS NULL
+     WHERE assignments.deleted_at IS NULL
+       AND (assignments.status = 'published' OR (assignments.status = 'trashed' AND assignments.recycle_until > ?1))
        AND assignment_targets.is_expected = 1
      ORDER BY assignments.due_at DESC, group_number, student_name`,
-  ).all<AdministratorSubmissionRow>();
+  ).bind(now).all<AdministratorSubmissionRow>();
   const assignments = new Map<string, {
     id: string;
     title: string;

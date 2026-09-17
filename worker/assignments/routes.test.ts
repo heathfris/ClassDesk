@@ -271,9 +271,13 @@ describe("assignment route boundaries", () => {
   });
 
   it("returns only a leader's group submission status without file metadata", async () => {
+    const statements: Array<{ sql: string; args: unknown[] }> = [];
     const db = {
-      prepare: (sql: string) => ({
-        bind() { return this; },
+      prepare: (sql: string) => {
+        const statement = { sql, args: [] as unknown[] };
+        statements.push(statement);
+        return {
+        bind(...args: unknown[]) { statement.args = args; return this; },
         first() {
           if (sql.includes("FROM sessions")) return Promise.resolve({
             id: "leader-account", role: "student", identifier: "20230001",
@@ -300,7 +304,8 @@ describe("assignment route boundaries", () => {
           return Promise.resolve({ results: [] });
         },
         run() { return Promise.resolve({ success: true }); },
-      }),
+      };
+      },
     } as unknown as D1Database;
 
     const response = await handleAssignmentRoute(new Request(
@@ -322,6 +327,9 @@ describe("assignment route boundaries", () => {
     });
     expect(JSON.stringify(json)).not.toContain("filename");
     expect(JSON.stringify(json)).not.toContain("object_key");
+    const query = statements.find(({ sql }) => sql.includes("group_number_snapshot"));
+    expect(query?.sql).toContain("assignments.deleted_at IS NULL");
+    expect(query?.sql).not.toContain("assignments.due_at >= ?1");
   });
 
   it("rejects a regular student from group submission status", async () => {
@@ -343,10 +351,14 @@ describe("assignment route boundaries", () => {
     expect(response?.status).toBe(403);
   });
 
-  it("returns every published task target to an administrator using snapshot groups", async () => {
+  it("returns active and unexpired recycled task targets to an administrator using snapshot groups", async () => {
+    const statements: Array<{ sql: string; args: unknown[] }> = [];
     const db = {
-      prepare: (sql: string) => ({
-        bind() { return this; },
+      prepare: (sql: string) => {
+        const statement = { sql, args: [] as unknown[] };
+        statements.push(statement);
+        return {
+        bind(...args: unknown[]) { statement.args = args; return this; },
         first() {
           if (sql.includes("FROM sessions")) return Promise.resolve({
             id: "teacher-account", role: "teacher", identifier: "teacher@test",
@@ -373,7 +385,8 @@ describe("assignment route boundaries", () => {
           return Promise.resolve({ results: [] });
         },
         run() { return Promise.resolve({ success: true }); },
-      }),
+      };
+      },
     } as unknown as D1Database;
 
     const response = await handleAssignmentRoute(new Request(
@@ -390,5 +403,9 @@ describe("assignment route boundaries", () => {
         { groupNumber: 2, members: [{ name: "学生甲", submittedAt: "2026-09-14T01:00:00.000Z" }] },
       ],
     }] });
+    const query = statements.find(({ sql }) => sql.includes("assignment_targets.student_name_snapshot"));
+    expect(query?.sql).toContain("assignments.status = 'trashed'");
+    expect(query?.sql).toContain("assignments.recycle_until > ?1");
+    expect(query?.args).toHaveLength(1);
   });
 });

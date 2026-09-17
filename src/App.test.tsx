@@ -119,6 +119,19 @@ describe("ClassDesk role-aware shell", () => {
     expect(screen.getByText("操作日志")).not.toBeNull();
   });
 
+  it("gives teachers access to student management without owner-only logs", async () => {
+    mockApi({
+      id: "account-teacher-local",
+      role: "teacher",
+      identifier: "teacher@classdesk.test",
+      displayName: "本地老师",
+    });
+    render(<App />);
+
+    expect(await screen.findByRole("button", { name: "学生管理" })).not.toBeNull();
+    expect(screen.queryByText("操作日志")).toBeNull();
+  });
+
   it("lets an administrator inspect assignment submissions by snapshot group", async () => {
     mockApi({
       id: "account-owner-local",
@@ -147,8 +160,30 @@ describe("ClassDesk role-aware shell", () => {
     expect(await screen.findByRole("heading", { name: "练习" })).not.toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "作业" }));
     expect(await screen.findByRole("heading", { name: "作业" })).not.toBeNull();
-    expect(screen.getByText("当前任务")).not.toBeNull();
+    expect(screen.getAllByText("当前任务").length).toBeGreaterThan(0);
     expect(screen.queryByText("任务管理")).toBeNull();
+  });
+
+  it("keeps student task cards mounted while changing workspaces", async () => {
+    mockApi({
+      id: "account-student-local",
+      role: "student",
+      identifier: "20230001",
+      displayName: "学生甲",
+    }, false, [{
+      id: "practice-task", title: "练习中任务", assignedOn: "2026-09-17", kind: "练习",
+      note: "", dueAt: "2099-09-18T10:00:00.000Z", status: "published", expectedCount: 1, bucket: "pending",
+    }, {
+      id: "homework-task", title: "作业中任务", assignedOn: "2026-09-17", kind: "作业",
+      note: "", dueAt: "2099-09-18T10:00:00.000Z", status: "published", expectedCount: 1, bucket: "pending",
+    }]);
+    render(<App />);
+
+    expect(await screen.findByText("练习中任务")).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "作业" }));
+
+    expect(await screen.findByText("作业中任务")).not.toBeNull();
+    expect(screen.queryByText("练习中任务")).not.toBeNull();
   });
 
   it("gives a group leader a read-only group submission workspace", async () => {
@@ -163,11 +198,15 @@ describe("ClassDesk role-aware shell", () => {
     render(<App />);
 
     fireEvent.click(await screen.findByRole("button", { name: "本组提交情况" }));
+    const homeworkTab = await screen.findByRole("tab", { name: "作业提交情况" });
+    expect(homeworkTab.getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByText("9.16作业")).not.toBeNull();
+    expect(screen.queryByText("9.14练习2")).toBeNull();
+
+    fireEvent.click(screen.getByRole("tab", { name: "练习提交情况" }));
+    expect(screen.getByRole("tab", { name: "练习提交情况" }).getAttribute("aria-selected")).toBe("true");
     expect((await screen.findAllByText("学生乙")).length).toBeGreaterThan(0);
-    expect(screen.getByRole("heading", { name: "作业提交情况" })).not.toBeNull();
-    expect(screen.getByRole("heading", { name: "练习提交情况" })).not.toBeNull();
     expect(screen.getByText("9.14练习2")).not.toBeNull();
-    expect(screen.getByText("9.16作业").compareDocumentPosition(screen.getByText("9.14练习2")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByText("9.16练习3").compareDocumentPosition(screen.getByText("9.14练习2")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getAllByText("未交").length).toBeGreaterThan(0);
     expect(screen.queryByText(/\.zip|\.rar|\.7z/)).toBeNull();

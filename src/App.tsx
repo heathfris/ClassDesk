@@ -3,6 +3,7 @@ import type { FormEvent } from "react";
 
 import Assignments from "./Assignments";
 import GroupSubmissions from "./GroupSubmissions";
+import StudentManagement from "./StudentManagement";
 import SubmissionStatus from "./SubmissionStatus";
 
 type Account = {
@@ -14,7 +15,7 @@ type Account = {
   isGroupLeader?: boolean;
 };
 
-type WorkspaceView = "practice" | "homework" | "group" | "tasks" | "submissions";
+type WorkspaceView = "practice" | "homework" | "group" | "tasks" | "submissions" | "students";
 
 interface NavigationItem {
   id: WorkspaceView | string;
@@ -92,8 +93,8 @@ function Dashboard({ account, onLogout, logoutError }: { account: Account; onLog
     { id: "attendance", label: "今日考勤", enabled: false },
     { id: "leave", label: "请假记录", enabled: false },
     { id: "ledger", label: "完成率台账", enabled: false },
+    { id: "students", label: "学生管理", enabled: true },
     ...(account.role === "owner" ? [
-      { id: "students", label: "学生管理", enabled: false },
       { id: "logs", label: "操作日志", enabled: false },
     ] : []),
   ];
@@ -127,11 +128,14 @@ function Dashboard({ account, onLogout, logoutError }: { account: Account; onLog
           <span>{roleLabel}</span>
         </header>
         {logoutError && <p className="workspace-error error" role="alert">{logoutError}</p>}
-        {view === "practice" && <Assignments role="student" kindFilter="练习" />}
-        {view === "homework" && <Assignments role="student" kindFilter="作业" />}
-        {view === "tasks" && <Assignments role={account.role} />}
-        {view === "group" && <GroupSubmissions />}
-        {view === "submissions" && <SubmissionStatus />}
+        {!isAdmin && <>
+          <div hidden={view !== "practice"}><Assignments role="student" kindFilter="练习" /></div>
+          <div hidden={view !== "homework"}><Assignments role="student" kindFilter="作业" /></div>
+          {view === "group" && <GroupSubmissions />}
+        </>}
+        {isAdmin && view === "tasks" && <Assignments role={account.role} />}
+        {isAdmin && view === "submissions" && <SubmissionStatus />}
+        {isAdmin && view === "students" && <StudentManagement />}
       </section>
     </main>
   );
