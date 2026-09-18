@@ -16,7 +16,7 @@ interface Assignment {
   id: string;
   title: string;
   assignedOn: string;
-  kind: "练习" | "作业";
+  kind: "练习" | "作业" | "测试";
   note: string;
   dueAt: string;
   status: AssignmentStatus;
@@ -62,7 +62,7 @@ function taskName(task: Assignment): string {
   return task.title;
 }
 
-function defaultTaskTitle(assignments: Assignment[], assignedOn: string, kind: "练习" | "作业", editingId: string | null): string {
+function defaultTaskTitle(assignments: Assignment[], assignedOn: string, kind: "练习" | "作业" | "测试", editingId: string | null): string {
   const [, month, day] = assignedOn.split("-").map(Number);
   const base = `${month}.${day}${kind}`;
   const used = assignments
@@ -177,13 +177,13 @@ function TaskLine({ task, actions }: { task: Assignment; actions?: React.ReactNo
   );
 }
 
-export default function Assignments({ role, kindFilter }: { role: Role; kindFilter?: "练习" | "作业" }) {
+export default function Assignments({ role, kindFilter }: { role: Role; kindFilter?: "练习" | "作业" | "测试" }) {
   const isAdmin = role !== "student";
   const [students, setStudents] = useState<StudentOption[]>([]);
   const [assignments, setAssignments] = useState<Assignment[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
   const [assignedOn, setAssignedOn] = useState(localDate());
-  const [kind, setKind] = useState<"练习" | "作业">("练习");
+  const [kind, setKind] = useState<"练习" | "作业" | "测试">("练习");
   const [dueAt, setDueAt] = useState(defaultDeadline());
   const [title, setTitle] = useState<string | null>(null);
   const [note, setNote] = useState("");
@@ -282,7 +282,7 @@ export default function Assignments({ role, kindFilter }: { role: Role; kindFilt
           <label className="assignment-title">任务名称<input maxLength={80} value={title ?? defaultTaskTitle(assignments, assignedOn, kind, editingId)} onChange={(event) => setTitle(event.target.value)} required /></label>
           <div className="form-row">
             <label>布置日期<input type="date" value={assignedOn} onChange={(event) => setAssignedOn(event.target.value)} required /></label>
-            <label>类型标签<select value={kind} onChange={(event) => setKind(event.target.value as "练习" | "作业")}><option>练习</option><option>作业</option></select></label>
+            <label>类型标签<select value={kind} onChange={(event) => setKind(event.target.value as "练习" | "作业" | "测试")}><option>练习</option><option>作业</option><option>测试</option></select></label>
             <label>截止时间<input type="datetime-local" value={dueAt} onChange={(event) => setDueAt(event.target.value)} required /></label>
           </div>
           <label className="assignment-note">备注（学生可见）<textarea maxLength={500} rows={3} value={note} onChange={(event) => setNote(event.target.value)} placeholder="例如：完成首页设计并提交压缩包" /></label>

@@ -5,7 +5,7 @@ interface AssignmentStatus {
   id: string;
   title: string;
   assignedOn: string;
-  kind: "练习" | "作业";
+  kind: "练习" | "作业" | "测试";
   dueAt: string;
   groups: Array<{
     groupNumber: number;
