@@ -49,6 +49,8 @@
 - 角色权限需要用真实浏览器分别验证：班长、教师、普通学生和组长不能越权访问页面或 API。
 - `docs/requirements.md` 的 V1 验收仍未全部完成；当前是可继续开发和测试的基线，不是全班正式启用结论。
 - 主工作区的 `AGENTS.md`、`HANDOFF.md` 曾被标记 `skip-worktree` 并在工作区保留旧版改动。该标记已清除，本地旧版本备份于 `.workbuddy/backup-20260918/`，必要时可对比。
+- 本仓库当前无法在本地创建带 `/` 的分支名：`.git/refs/heads/codex/` 目录缺失且创建失败，`git branch codex/*` 会静默失败、提交后分支 ref 会回退到旧值并让改动退回暂存态。继续使用 `codex/*` 分支时应以 `git push <sha>:refs/heads/<branch>` 直接推提交对象，或先修复 refs 目录。
+- `npm test` 在本机被安全策略拦截（npm shim 试图拉起 `wsl.exe`）；改用 `node node_modules/vitest/vitest.mjs run` 可正常执行。
 
 ## 建议下一步
 
