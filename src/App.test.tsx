@@ -120,6 +120,18 @@ describe("ClassDesk role-aware shell", () => {
     expect(screen.getByText("操作日志")).not.toBeNull();
   });
 
+  it("enables the administrator's daily attendance workspace", async () => {
+    mockApi({
+      id: "account-owner-local",
+      role: "owner",
+      identifier: "owner@classdesk.test",
+      displayName: "本地班长",
+    });
+    render(<App />);
+
+    expect(await screen.findByRole("button", { name: "今日考勤" })).not.toBeNull();
+  });
+
   it("gives teachers access to student management without owner-only logs", async () => {
     mockApi({
       id: "account-teacher-local",
