@@ -218,4 +218,3 @@ Expected: 测试、类型检查、构建和 diff 检查通过；本地没有待�
 Run: `git add AGENTS.md HANDOFF.md CHANGELOG.md && git commit -m "docs: record test assignment type" && git status --short --branch && git log --oneline origin/main..HEAD`
 
 Expected: 只包含 Issue #11 的代码、迁移、测试和文档；不包含真实资料、`outputs/`、本地数据库或凭据。
-
