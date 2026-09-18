@@ -25,6 +25,9 @@ interface Submission {
   expires_at: string;
   deleted_at: string | null;
   object_deleted_at: string | null;
+  cleanup_attempts: number;
+  cleanup_last_error: string | null;
+  cleanup_next_retry_at: string | null;
   assigned_on: string;
   kind: "练习" | "作业";
   export_sequence: number | null;
@@ -179,6 +182,9 @@ class FakeDatabase {
         expires_at: args[9] as string,
         deleted_at: null,
         object_deleted_at: null,
+        cleanup_attempts: 0,
+        cleanup_last_error: null,
+        cleanup_next_retry_at: null,
         assigned_on: "2026-09-14",
         kind: "练习",
         export_sequence: null,
@@ -195,6 +201,15 @@ class FakeDatabase {
     if (sql.startsWith("UPDATE submissions SET object_deleted_at")) {
       if (!state.submission || state.submission.id !== args[1] || state.submission.object_deleted_at) return 0;
       state.submission.object_deleted_at = args[0] as string;
+      state.submission.cleanup_last_error = null;
+      state.submission.cleanup_next_retry_at = null;
+      return 1;
+    }
+    if (sql.startsWith("UPDATE submissions SET cleanup_attempts")) {
+      if (!state.submission || state.submission.id !== args[2] || state.submission.object_deleted_at) return 0;
+      state.submission.cleanup_attempts += 1;
+      state.submission.cleanup_last_error = args[0] as string;
+      state.submission.cleanup_next_retry_at = args[1] as string;
       return 1;
     }
     if (sql.startsWith("DELETE FROM object_cleanup")) {
@@ -281,6 +296,9 @@ function submission(overrides: Partial<Submission> = {}): Submission {
     expires_at: "2099-09-21T08:00:00.000Z",
     deleted_at: null,
     object_deleted_at: null,
+    cleanup_attempts: 0,
+    cleanup_last_error: null,
+    cleanup_next_retry_at: null,
     assigned_on: "2026-09-14",
     kind: "练习",
     export_sequence: null,
@@ -502,6 +520,22 @@ describe("durable hourly cleanup", () => {
     await cleanupExpiredSubmissions(envFor(state, bucket), new Date("2026-09-14T03:00:00.000Z"));
     expect(bucket.deleted).toEqual([row.object_key]);
     expect(row.object_deleted_at).toBe("2026-09-14T03:00:00.000Z");
+  });
+
+  it("records a failed R2 deletion for a later retry", async () => {
+    const row = submission({
+      deleted_at: "2026-09-14T02:00:00.000Z",
+    });
+    const state = initialState({ submission: row });
+    const bucket = new FakeBucket();
+    bucket.failDelete.add(row.object_key);
+
+    await cleanupExpiredSubmissions(envFor(state, bucket), new Date("2026-09-14T03:00:00.000Z"));
+
+    expect(row.object_deleted_at).toBeNull();
+    expect(row.cleanup_attempts).toBe(1);
+    expect(row.cleanup_last_error).toBe("R2 delete failed");
+    expect(row.cleanup_next_retry_at).toBe("2026-09-14T04:00:00.000Z");
   });
 
   it("atomically claims an expired current row so overlapping schedulers delete it once", async () => {
