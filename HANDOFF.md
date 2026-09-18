@@ -2,8 +2,11 @@
 
 ## 当前基线
 
-- 当前功能基线：`origin/main@257f5ef`，版本 `v0.1.2`，已合并今日考勤场次与点名及 Issue #11 的`测试`任务类型。
-- Issue #11 已同步到本地与远端 `main`；测试预览已验证，正式部署和远端 D1 迁移尚未执行。
+- 当前功能基线：`origin/main@d22458c`，版本 `v0.1.2`，已合并今日考勤场次与点名及 Issue #11 的`测试`任务类型。
+- Issue #11 已同步到本地与远端 `main`；测试预览已验证。
+- Issue #12：远端 D1 已于 `2026-09-18 08:03:37` UTC 应用 `0009_assignment_test_kind.sql`；修复提交已推送至 `codex/issue-12-remote-d1-migration` 并开 PR #13。远端迁移、结构对账和 Preview 功能验收均已完成，合并后远端仓库与 D1 状态一致。
+- 预览地址暴露面（2026-09-18 只读核查）：共 42 个可公开访问的预览地址（33 个版本预览 + 9 个别名预览），**与生产共用同一套 D1/R2 绑定**，无隔离环境。用户决定暂不处置；关闭方式为 `wrangler.jsonc` 的 `"preview_urls": false`，尚未执行。
+- 正式 D1/R2 已在真实使用中（2026-09-18 16:17–16:39 连续 `submission.create`）。
 - `CHANGELOG.md` 按版本记录变更；主工作区的 `outputs/` 未删除或纳入本功能分支。
 - 当前架构：一个 Cloudflare Worker + Static Assets + D1 + 私有 R2 + Cron。正式入口为 `https://classdesk.date`，`workers.dev` 仅作回退入口。
 - 腾讯云迁移已中止，仅保留 `codex/archive/tencent-cloudbase-migration` 历史归档。
@@ -22,13 +25,26 @@
 - “今日考勤”入口、上午/下午考勤场次、到课/未到/请假状态、完成点名和批量保存已实现；状态变更写入现有审计事件。
 - `2026-09-14` 起考公考研学生不生成新的考勤记录，历史考勤保持不变；当前实现以学生 `exam_preparation` 属性判断。
 
+## 远端 D1 迁移与核对证据（2026-09-18）
+
+- `d1_migrations` 已记录 `0009_assignment_test_kind.sql`，`applied_at` 为 `2026-09-18 08:03:37` UTC。
+- `assignments.kind` 约束为 `CHECK (kind IN ('练习', '作业', '测试'))`。
+- `PRAGMA foreign_key_check` 返回空。
+- `submissions_eligibility_insert`、`submissions_eligibility_update` 触发器均已重建。
+- 迁移后数据保留：`assignments` 11、`assignment_targets` 104、`submissions` 47、`submission_uploads` 0；`kind='测试'` 记录为 0，尚未创建。
+- 本地带数据对比（SQLite）：原版 `0009` 执行失败于 `FOREIGN KEY constraint failed`；修正版成功且外键校验通过。
+- Preview 验收：`测试`任务创建返回 201，编辑和发布返回 200，详情状态为`published`且标题更新生效；`练习`、`作业`创建回归均返回 201。
+- 所有验收任务均在确认无上传和提交后精确清理，测试任务及目标快照剩余 0；审计事件按系统规则保留。
+- 主工作区全量测试：841 项通过。失败 2 个文件均位于 `.worktrees/tencent-cloudbase-archive/`（已中止的腾讯云归档，缺 `@cloudbase/js-sdk` 依赖），与主项目无关。
+
 ## 仍未完成或未完成验收
 
 - 正式跨日期请假记录、完成率台账和两类 Excel 尚未实现完整业务闭环；本次“请假”仅是单个考勤场次状态。
 - 审计日志已有部分写入路径，但班长查看/导出界面尚未完成全量验收。
 - 正式库 36 名学生、教师和班长账号的初始化状态，需要在用户授权下通过真实数据和真实浏览器复核，不能仅凭代码或旧交接材料确认。
 - Cloudflare Preview 已通过 PR 验证；正式 Worker、Cron、D1 清理队列和 R2 实物对象仍未完成独立云端验收，不据此声称 V1 正式完成。
-- `测试`类型所需的 `0009_assignment_test_kind.sql` 仅完成本地迁移验证，尚未应用到远端 D1；部署前必须先执行该迁移。
+- `0009_assignment_test_kind.sql` 已在远端 D1 应用并复核通过；Preview 的`测试`创建、显示、编辑、发布及`练习`、`作业`回归均已完成。
+- PR #13 尚未合并；远端仓库中的 `0009` 仍是会失败的旧版本，新环境重建数据库时会踩到该问题。
 
 ## 当前风险
 
@@ -36,13 +52,18 @@
 - 初始/重置密码为学号后四位，上线前必须确认失败登录限速、账号状态和真实账号安全策略。
 - 角色权限需要用真实浏览器分别验证：班长、教师、普通学生和组长不能越权访问页面或 API。
 - `docs/requirements.md` 的 V1 验收仍未全部完成；当前是可继续开发和测试的基线，不是全班正式启用结论。
+- 主工作区的 `AGENTS.md`、`HANDOFF.md` 曾被标记 `skip-worktree` 并在工作区保留旧版改动。该标记已清除，本地旧版本备份于 `.workbuddy/backup-20260918/`，必要时可对比。
+- 本仓库当前无法在本地创建带 `/` 的分支名：`.git/refs/heads/codex/` 目录缺失且创建失败，`git branch codex/*` 会静默失败、提交后分支 ref 会回退到旧值并让改动退回暂存态。继续使用 `codex/*` 分支时应以 `git push <sha>:refs/heads/<branch>` 直接推提交对象，或先修复 refs 目录。
+- `npm test` 在本机被安全策略拦截（npm shim 试图拉起 `wsl.exe`）；改用 `node node_modules/vitest/vitest.mjs run` 可正常执行。
 
 ## 建议下一步
 
-1. 对“今日考勤”完成脱敏真实浏览器验收；原始模板位于 `E:\work_short\考勤`，不得直接修改。
-2. 在只读边界内核对 Cloudflare Worker 版本、Cron、D1 清理队列和 R2 对象；发现冲突就停止云端写操作。
-3. 补齐正式跨日期请假、完成率台账和 Excel，严格按 `docs/requirements.md` 与模板验收。
-4. 使用脱敏测试数据完成分角色浏览器验收，再由用户决定是否进行真实数据初始化、部署或发布。
+1. 合并 PR #13，使远端仓库中的 `0009_assignment_test_kind.sql` 与已迁移的远端 D1 状态一致。
+2. 对“今日考勤”完成脱敏真实浏览器验收；原始模板位于 `E:\work_short\考勤`，不得直接修改。
+3. 在只读边界内核对 Cloudflare Worker 版本、Cron、D1 清理队列和 R2 对象；发现冲突就停止云端写操作。
+4. 补齐正式跨日期请假、完成率台账和 Excel，严格按 `docs/requirements.md` 与模板验收。
+5. 使用脱敏测试数据完成分角色浏览器验收，再由用户决定是否进行真实数据初始化、部署或发布。
+6. 待用户授权后关闭预览地址暴露面：在 `wrangler.jsonc` 增加 `"preview_urls": false` 并重新部署，使 42 个预览地址一次性失效（历史版本本身保留，不影响回滚）。
 
 ## 接手检查清单
 

@@ -9,7 +9,8 @@
 ClassDesk 是潍坊学院 2023 级数字媒体技术班的单班级工作台，覆盖账号登录、任务发布、作业收集、提交查看、批量导出、学生管理，以及后续的考勤、请假和 Excel 台账。
 
 - 远端主线是 `origin/main`；开始工作前检查 Git 状态、当前提交和远端是否有新提交。
-- 当前功能基线为 `origin/main@257f5ef`（`v0.1.2`），已包含今日考勤场次与点名及`测试`任务类型。
+- 当前功能基线为 `origin/main@d22458c`（`v0.1.2`），已包含今日考勤场次与点名及`测试`任务类型。
+- 迁移状态：`0009_assignment_test_kind.sql` 已于 2026-09-18 应用到远端 D1 并只读复核通过；仓库中的原版脚本在已有数据的库上会外键失败，修正版见 PR #13（`codex/issue-12-remote-d1-migration`），合并前不得按仓库旧脚本重建数据库。
 - 现役架构为 Cloudflare Worker + Static Assets + D1 + 私有 R2 + Cron；正式域名为 `classdesk.date`，`workers.dev` 是回退入口。
 - 腾讯云方向已中止；`codex/archive/tencent-cloudbase-migration` 仅作历史归档，不得合并、覆盖或删除，除非用户明确授权。
 - 业务规则以当前 worktree 的 `docs/requirements.md`、`docs/architecture.md` 为准。
@@ -37,6 +38,7 @@ ClassDesk 是潍坊学院 2023 级数字媒体技术班的单班级工作台，�
 - 学生初始密码和管理员重置密码为学号后四位；用户自助修改密码至少 4 个字符。不得把这些规则与生产账号状态混为一谈。
 - 已实现但尚未完成全量验收：今日考勤场次与点名、手动标记请假（单场次状态）。
 - 未完成或未完成全量验收：正式跨日期请假、完成率台账、两类 Excel、完整学生资料初始化、审计日志界面，以及全班真实浏览器验收。
+- `测试`任务类型所需的 `0009_assignment_test_kind.sql` 已应用到远端 D1 并复核通过；Preview 已验收`测试`草稿的创建、显示、编辑与发布，并完成`练习`、`作业`创建回归。
 
 ## 数据、安全与授权
 
@@ -52,7 +54,10 @@ ClassDesk 是潍坊学院 2023 级数字媒体技术班的单班级工作台，�
 - Cloudflare 或腾讯云资源的创建、购买、删除、迁移、配置变更和部署，均需单独明确授权。
 - 若 R2 清理队列、D1 状态、Cron 运行记录或 R2 实物对象矛盾，立即停止写操作并报告阻塞；不得手工批量删除对象。
 - Cloudflare 在任何替代架构完成完整验收前均保留为回退版本。
-- 本次版本为 `v0.1.2`；本地验证使用本地 D1，未修改正式 Cloudflare 资源。
+- 本次版本为 `v0.1.2`；功能验证使用本地 D1，除应用 `0009_assignment_test_kind.sql` 外未创建、变更或删除其他正式 Cloudflare 资源。
+- 预览地址暴露面（2026-09-18 只读核查）：`classdesk` 存在 33 个版本预览地址和 9 个别名预览地址，共 42 个 `<前缀或别名>-classdesk.heathfris-lab.workers.dev`，默认公开可访问，且**与生产共用同一套 D1 `classdesk` 与 R2 `classdesk-submissions` 绑定**——账号内不存在独立的 preview/staging 环境（`environments/preview|staging` 返回 10092）。不得把预览地址当作隔离环境，也不得在其上做写操作。
+- 关闭预览地址的可行方式是在 `wrangler.jsonc` 增加 `"preview_urls": false` 并重新部署（仅用 Dashboard 关闭会在下次 wrangler 部署时被覆盖）；用户 2026-09-18 已决定暂不处置，该项**尚未执行**，属待授权动作。
+- 正式 D1/R2 已存在真实使用痕迹（2026-09-18 16:17–16:39 连续 `submission.create`）。除只读检查外的任何云端操作都必须单独明确授权。
 
 ## Git 与交付
 
