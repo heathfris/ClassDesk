@@ -161,7 +161,7 @@ describe("ClassDesk role-aware shell", () => {
     expect(screen.getAllByText("未交").length).toBeGreaterThan(0);
   });
 
-  it("lets a student switch between exercise and homework workspaces", async () => {
+  it("lets a student switch between exercise, homework, and test workspaces", async () => {
     mockApi({
       id: "account-student-local",
       role: "student",
@@ -173,6 +173,8 @@ describe("ClassDesk role-aware shell", () => {
     expect(await screen.findByRole("heading", { name: "练习" })).not.toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "作业" }));
     expect(await screen.findByRole("heading", { name: "作业" })).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "测试" }));
+    expect(await screen.findByRole("heading", { name: "测试" })).not.toBeNull();
     expect(screen.getAllByText("当前任务").length).toBeGreaterThan(0);
     expect(screen.queryByText("任务管理")).toBeNull();
   });

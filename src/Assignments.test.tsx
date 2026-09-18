@@ -123,6 +123,21 @@ describe("assignment screens", () => {
     )).toBe(true));
   });
 
+  it("lets an administrator create a test task with an independent default title", async () => {
+    vi.setSystemTime(new Date("2026-09-15T12:00:00"));
+    const requests = mockApi();
+    render(<Assignments role="owner" />);
+
+    expect(await screen.findByRole("option", { name: "测试" })).not.toBeNull();
+    fireEvent.change(screen.getByLabelText("类型标签"), { target: { value: "测试" } });
+    expect(screen.getByLabelText("任务名称")).toHaveProperty("value", "9.15测试");
+    fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
+
+    await waitFor(() => expect(requests.some((request) =>
+      request.method === "POST" && request.body?.kind === "测试" && request.body?.title === "9.15测试",
+    )).toBe(true));
+  });
+
   it("continues the highest existing default task number", async () => {
     vi.setSystemTime(new Date("2026-09-15T12:00:00"));
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => input.toString().endsWith("/api/assignment-options")
