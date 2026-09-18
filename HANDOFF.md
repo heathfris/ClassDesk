@@ -2,7 +2,7 @@
 
 ## 当前基线
 
-- 当前实现分支：`codex/attendance-roll-call`，版本 `v0.1.2`，基于本地 `main@210b3eb`；远端主线仍为 `origin/main@de243f4`。
+- 当前主线：`origin/main@2e48067`，版本 `v0.1.2`，已合并今日考勤场次与点名功能。
 - 本地 `CHANGELOG.md` 按版本记录本次变更；`outputs/` 为未跟踪输出目录，未删除或提交。
 - 当前架构：一个 Cloudflare Worker + Static Assets + D1 + 私有 R2 + Cron。正式入口为 `https://classdesk.date`，`workers.dev` 仅作回退入口。
 - 腾讯云迁移已中止，仅保留 `codex/archive/tencent-cloudbase-migration` 历史归档。
@@ -25,7 +25,7 @@
 - 正式跨日期请假记录、完成率台账和两类 Excel 尚未实现完整业务闭环；本次“请假”仅是单个考勤场次状态。
 - 审计日志已有部分写入路径，但班长查看/导出界面尚未完成全量验收。
 - 正式库 36 名学生、教师和班长账号的初始化状态，需要在用户授权下通过真实数据和真实浏览器复核，不能仅凭代码或旧交接材料确认。
-- Cloudflare Worker、Cron、D1 清理队列和 R2 实物对象尚未在本 worktree 独立完成云端验收；不得据此声称已正式部署或清理成功。
+- Cloudflare Preview 已通过 PR 验证；正式 Worker、Cron、D1 清理队列和 R2 实物对象仍未完成独立云端验收，不据此声称 V1 正式完成。
 
 ## 当前风险
 
