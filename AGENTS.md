@@ -9,7 +9,7 @@
 ClassDesk 是潍坊学院 2023 级数字媒体技术班的单班级工作台，覆盖账号登录、任务发布、作业收集、提交查看、批量导出、学生管理，以及后续的考勤、请假和 Excel 台账。
 
 - 远端主线是 `origin/main`；开始工作前检查 Git 状态、当前提交和远端是否有新提交。
-- 当前同步基线为 `origin/main@508140c`（`v0.1.2`），已包含今日考勤场次与点名能力。
+- 当前功能基线为 `origin/main@257f5ef`（`v0.1.2`），已包含今日考勤场次与点名及`测试`任务类型。
 - 现役架构为 Cloudflare Worker + Static Assets + D1 + 私有 R2 + Cron；正式域名为 `classdesk.date`，`workers.dev` 是回退入口。
 - 腾讯云方向已中止；`codex/archive/tencent-cloudbase-migration` 仅作历史归档，不得合并、覆盖或删除，除非用户明确授权。
 - 业务规则以当前 worktree 的 `docs/requirements.md`、`docs/architecture.md` 为准。

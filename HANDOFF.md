@@ -2,8 +2,8 @@
 
 ## 当前基线
 
-- 当前主线：`origin/main@508140c`，版本 `v0.1.2`，已合并今日考勤场次与点名及后续交接文档。
-- 当前功能分支：`codex/issue-11-test-kind`，在主线基础上实现 Issue #11；尚未推送、创建 PR、合并或部署。
+- 当前功能基线：`origin/main@257f5ef`，版本 `v0.1.2`，已合并今日考勤场次与点名及 Issue #11 的`测试`任务类型。
+- Issue #11 已同步到本地与远端 `main`；测试预览已验证，正式部署和远端 D1 迁移尚未执行。
 - `CHANGELOG.md` 按版本记录变更；主工作区的 `outputs/` 未删除或纳入本功能分支。
 - 当前架构：一个 Cloudflare Worker + Static Assets + D1 + 私有 R2 + Cron。正式入口为 `https://classdesk.date`，`workers.dev` 仅作回退入口。
 - 腾讯云迁移已中止，仅保留 `codex/archive/tencent-cloudbase-migration` 历史归档。
