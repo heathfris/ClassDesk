@@ -266,7 +266,7 @@ describe("assignment route boundaries", () => {
     )).toBe(true);
     expect(statements).toContainEqual(expect.objectContaining({
       sql: expect.stringContaining("UPDATE submissions SET expires_at"),
-      args: ["2026-09-27T08:00:00.000Z", "assignment-1"],
+      args: ["2026-09-22T08:00:00.000Z", "assignment-1"],
     }));
   });
 

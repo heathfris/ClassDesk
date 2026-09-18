@@ -8,6 +8,7 @@ import {
   uploadExpiresAt,
 } from "./domain";
 import migration from "../../migrations/0003_submissions.sql?raw";
+import retryMigration from "../../migrations/0007_submission_cleanup_retry.sql?raw";
 
 describe("submission domain rules", () => {
   it("accepts mixed-case archive names and valid sizes", () => {
@@ -34,8 +35,8 @@ describe("submission domain rules", () => {
       .toBe("2026-09-14T08:15:00.000Z");
   });
 
-  it("retains files for exactly seven days after the deadline", () => {
-    expect(retentionEnd("2026-09-14T08:00:00.000Z")).toBe("2026-09-21T08:00:00.000Z");
+  it("retains files for exactly 48 hours after the deadline", () => {
+    expect(retentionEnd("2026-09-14T08:00:00.000Z")).toBe("2026-09-16T08:00:00.000Z");
   });
 
   it("defines durable cleanup state and database eligibility guards without multipart state", () => {
@@ -45,5 +46,11 @@ describe("submission domain rules", () => {
     expect(migration).toContain("CREATE TRIGGER submissions_eligibility_insert");
     expect(migration).toContain("CREATE TRIGGER submissions_eligibility_update");
     expect(migration).toContain("RAISE(ABORT, 'submission is no longer eligible')");
+  });
+
+  it("adds durable retry state for failed submission object cleanup", () => {
+    expect(retryMigration).toContain("cleanup_attempts INTEGER NOT NULL DEFAULT 0");
+    expect(retryMigration).toContain("cleanup_last_error TEXT");
+    expect(retryMigration).toContain("cleanup_next_retry_at TEXT");
   });
 });

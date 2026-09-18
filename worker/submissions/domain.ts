@@ -33,5 +33,5 @@ export function uploadExpiresAt(now = new Date()): string {
 }
 
 export function retentionEnd(dueAt: string): string {
-  return new Date(new Date(dueAt).getTime() + 7 * 24 * 60 * 60 * 1000).toISOString();
+  return new Date(new Date(dueAt).getTime() + 48 * 60 * 60 * 1000).toISOString();
 }

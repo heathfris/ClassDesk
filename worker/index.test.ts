@@ -55,4 +55,24 @@ describe("submission worker wiring", () => {
     await cleanup;
     expect(statements.some((sql) => sql.includes("status = 'published'"))).toBe(true);
   });
+
+  it("continues submission cleanup when assignment cleanup fails", async () => {
+    let cleanup: Promise<unknown> | undefined;
+    const statements: string[] = [];
+    const db = {
+      prepare: (sql: string) => {
+        statements.push(sql);
+        if (sql.includes("status = 'published'")) throw new Error("assignment cleanup failed");
+        return { bind() { return this; }, all: () => Promise.resolve({ results: [] }) };
+      },
+    } as unknown as D1Database;
+    const ctx = {
+      waitUntil(promise: Promise<unknown>) { cleanup = promise; },
+    } as unknown as ExecutionContext;
+
+    worker.scheduled?.({} as ScheduledController, { DB: db, ...bindings }, ctx);
+
+    await expect(cleanup).resolves.toBeUndefined();
+    expect(statements.some((sql) => sql.includes("FROM submissions"))).toBe(true);
+  });
 });

@@ -36,6 +36,9 @@ interface SubmissionRow {
   expires_at: string;
   deleted_at: string | null;
   object_deleted_at: string | null;
+  cleanup_attempts: number;
+  cleanup_last_error: string | null;
+  cleanup_next_retry_at: string | null;
 }
 
 interface DownloadRow extends SubmissionRow {
@@ -356,11 +359,18 @@ async function markObjectDeleted(
   try {
     await env.SUBMISSIONS.delete(row.object_key);
   } catch {
+    const retryAt = new Date(new Date(now).getTime() + 60 * 60 * 1000).toISOString();
+    await env.DB.prepare(
+      `UPDATE submissions SET cleanup_attempts = cleanup_attempts + 1,
+              cleanup_last_error = ?1, cleanup_next_retry_at = ?2
+       WHERE id = ?3 AND deleted_at IS NOT NULL AND object_deleted_at IS NULL`,
+    ).bind("R2 delete failed", retryAt, row.id).run();
     await auditFailure(env.DB, "submission.expire", row.id, row.object_key);
     return;
   }
   const result = await env.DB.prepare(
-    `UPDATE submissions SET object_deleted_at = ?1
+    `UPDATE submissions SET object_deleted_at = ?1,
+            cleanup_last_error = NULL, cleanup_next_retry_at = NULL
      WHERE id = ?2 AND deleted_at IS NOT NULL AND object_deleted_at IS NULL`,
   ).bind(now, row.id).run();
   if (changed(result)) {
@@ -386,6 +396,7 @@ export async function cleanupExpiredSubmissions(env: Env, now = new Date()): Pro
   const pendingObjects = await env.DB.prepare(
     `SELECT * FROM submissions
      WHERE deleted_at IS NOT NULL AND object_deleted_at IS NULL
+       AND (cleanup_next_retry_at IS NULL OR cleanup_next_retry_at <= ?1)
      ORDER BY deleted_at LIMIT 100`,
   ).bind(timestamp).all<SubmissionRow>();
   const expiredTickets = await env.DB.prepare(

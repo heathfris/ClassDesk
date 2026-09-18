@@ -40,9 +40,11 @@ export default {
     return handleRequest(request, env);
   },
   scheduled(_controller, env, ctx) {
-    ctx.waitUntil((async () => {
-      await cleanupExpiredAssignments(env);
-      await cleanupExpiredSubmissions(env);
-    })());
+    ctx.waitUntil(cleanupExpiredAssignments(env).catch((error) => {
+      console.error("assignment cleanup failed", error);
+    }));
+    ctx.waitUntil(cleanupExpiredSubmissions(env).catch((error) => {
+      console.error("submission cleanup failed", error);
+    }));
   },
 } satisfies ExportedHandler<Env>;
