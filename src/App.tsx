@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 
 import Assignments from "./Assignments";
+import Attendance from "./Attendance";
 import GroupSubmissions from "./GroupSubmissions";
 import StudentManagement from "./StudentManagement";
 import SubmissionStatus from "./SubmissionStatus";
@@ -15,7 +16,7 @@ type Account = {
   isGroupLeader?: boolean;
 };
 
-type WorkspaceView = "practice" | "homework" | "group" | "tasks" | "submissions" | "students";
+type WorkspaceView = "practice" | "homework" | "group" | "tasks" | "submissions" | "attendance" | "students";
 
 interface NavigationItem {
   id: WorkspaceView | string;
@@ -132,7 +133,7 @@ function Dashboard({ account, onLogout, logoutError }: { account: Account; onLog
     { id: "tasks", label: "任务管理", enabled: true },
     { id: "submissions", label: "提交情况", enabled: true },
     { id: "exports", label: "批量导出", enabled: false },
-    { id: "attendance", label: "今日考勤", enabled: false },
+    { id: "attendance", label: "今日考勤", enabled: true },
     { id: "leave", label: "请假记录", enabled: false },
     { id: "ledger", label: "完成率台账", enabled: false },
     { id: "students", label: "学生管理", enabled: true },
@@ -180,6 +181,7 @@ function Dashboard({ account, onLogout, logoutError }: { account: Account; onLog
         </>}
         {isAdmin && view === "tasks" && <Assignments role={account.role} />}
         {isAdmin && view === "submissions" && <SubmissionStatus />}
+        {isAdmin && view === "attendance" && <Attendance />}
         {isAdmin && view === "students" && <StudentManagement />}
       </section>
       {changingPassword && <ChangePassword onClose={() => setChangingPassword(false)} />}
