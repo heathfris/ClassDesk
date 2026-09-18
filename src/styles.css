@@ -90,6 +90,25 @@ input:focus { border-color: #2f5e8e; box-shadow: 0 0 0 3px #2f5e8e20; }
 .member-state.done { color: #226153; background: #dff0ea; }
 .member-state.missing { color: #8a5b1c; background: #f6ead6; }
 .submission-status { display: grid; gap: 22px; padding: 28px 0 72px; }
+.attendance-module { display: grid; gap: 20px; padding: 28px 0 72px; }
+.attendance-controls { display: flex; align-items: end; gap: 16px; border: 1px solid #d5dee7; border-radius: 12px; padding: 20px 24px; background: #fff; }
+.attendance-controls label { display: grid; gap: 6px; color: #52667d; font-size: 13px; }
+.attendance-controls input, .attendance-controls select { min-width: 150px; }
+.attendance-session-state { margin-left: auto; border-radius: 999px; padding: 7px 11px; color: #8a5b1c; background: #f6ead6; font-size: 12px; font-weight: 700; }
+.attendance-session-state.completed { color: #226153; background: #dff0ea; }
+.attendance-heading { display: flex; align-items: end; justify-content: space-between; gap: 20px; }
+.attendance-heading h2 { margin: 6px 0 0; font: 600 30px "STSong", SimSun, serif; }
+.attendance-actions { display: flex; gap: 10px; }
+.attendance-actions .secondary, .attendance-actions .primary { margin: 0; }
+.attendance-list { overflow: auto; border: 1px solid #d5dee7; border-radius: 12px; background: #fff; }
+.attendance-list table { width: 100%; border-collapse: collapse; }
+.attendance-list th, .attendance-list td { padding: 13px 20px; border-bottom: 1px solid #edf1f4; text-align: left; font-size: 13px; }
+.attendance-list th { color: #7a899a; background: #f8fafc; font-size: 11px; letter-spacing: .05em; }
+.attendance-list td { color: #36485f; }
+.attendance-list td small { display: block; margin-top: 4px; color: #8a98a8; font-size: 11px; }
+.attendance-list td select { width: 130px; padding: 8px 10px; }
+.attendance-excluded { color: #8a98a8 !important; background: #fafbfc; }
+.attendance-exemption { color: #78889b; font-size: 12px; }
 .student-management { display: grid; gap: 22px; padding: 28px 0 72px; }
 .student-form-card, .student-list { border: 1px solid #d5dee7; border-radius: 12px; padding: 24px 26px; background: #fff; }
 .student-form-card h2, .student-list h2 { margin: 5px 0 18px; }
