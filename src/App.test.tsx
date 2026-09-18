@@ -70,6 +70,14 @@ function mockApi(initialAccount: TestAccount | null, logoutFails = false, assign
               { studentId: "student-1", name: "学生甲", submittedAt: null },
               { studentId: "student-2", name: "学生乙", submittedAt: null },
             ],
+          }, {
+            id: "assignment-4", assignedOn: "2026-09-18", kind: "测试",
+            title: "9.18测试",
+            dueAt: "2099-09-18T09:00:00.000Z",
+            members: [
+              { studentId: "student-1", name: "学生甲", submittedAt: null },
+              { studentId: "student-2", name: "学生乙", submittedAt: null },
+            ],
           }],
         });
       }
@@ -161,7 +169,7 @@ describe("ClassDesk role-aware shell", () => {
     expect(screen.getAllByText("未交").length).toBeGreaterThan(0);
   });
 
-  it("lets a student switch between exercise and homework workspaces", async () => {
+  it("lets a student switch between exercise, homework, and test workspaces", async () => {
     mockApi({
       id: "account-student-local",
       role: "student",
@@ -173,6 +181,8 @@ describe("ClassDesk role-aware shell", () => {
     expect(await screen.findByRole("heading", { name: "练习" })).not.toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "作业" }));
     expect(await screen.findByRole("heading", { name: "作业" })).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "测试" }));
+    expect(await screen.findByRole("heading", { name: "测试" })).not.toBeNull();
     expect(screen.getAllByText("当前任务").length).toBeGreaterThan(0);
     expect(screen.queryByText("任务管理")).toBeNull();
   });
@@ -221,6 +231,10 @@ describe("ClassDesk role-aware shell", () => {
     expect((await screen.findAllByText("学生乙")).length).toBeGreaterThan(0);
     expect(screen.getByText("9.14练习2")).not.toBeNull();
     expect(screen.getByText("9.16练习3").compareDocumentPosition(screen.getByText("9.14练习2")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("tab", { name: "测试提交情况" }));
+    expect(screen.getByText("9.18测试")).not.toBeNull();
+    expect(screen.queryByText("9.14练习2")).toBeNull();
     expect(screen.getAllByText("未交").length).toBeGreaterThan(0);
     expect(screen.queryByText(/\.zip|\.rar|\.7z/)).toBeNull();
   });

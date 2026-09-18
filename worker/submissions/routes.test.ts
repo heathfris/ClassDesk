@@ -29,7 +29,7 @@ interface Submission {
   cleanup_last_error: string | null;
   cleanup_next_retry_at: string | null;
   assigned_on: string;
-  kind: "练习" | "作业";
+  kind: "练习" | "作业" | "测试";
   export_sequence: number | null;
   student_name: string;
 }

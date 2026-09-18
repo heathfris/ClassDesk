@@ -23,6 +23,10 @@ describe("assignment domain rules", () => {
     expect(readAssignmentInput(validInput)).toEqual(validInput);
   });
 
+  it("accepts 测试 as an assignment kind", () => {
+    expect(readAssignmentInput({ ...validInput, kind: "测试" }).kind).toBe("测试");
+  });
+
   it("rejects unsupported task kinds and invalid dates", () => {
     expect(() => readAssignmentInput({ ...validInput, kind: "报告" })).toThrowError(
       expect.objectContaining({ status: 400 }),

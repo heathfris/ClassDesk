@@ -1,6 +1,6 @@
 import { HttpError } from "../http";
 
-export type AssignmentKind = "练习" | "作业";
+export type AssignmentKind = "练习" | "作业" | "测试";
 
 export interface AssignmentInput {
   title: string;
@@ -29,7 +29,7 @@ export function readAssignmentInput(body: Record<string, unknown>): AssignmentIn
   const title = typeof body.title === "string" ? body.title.trim() : "";
   if (!title || title.length > 80) throw new HttpError(400, "任务名称必须为 1 到 80 个字符");
   if (!validDateOnly(assignedOn)) throw new HttpError(400, "布置日期无效");
-  if (kind !== "练习" && kind !== "作业") throw new HttpError(400, "任务类型无效");
+  if (kind !== "练习" && kind !== "作业" && kind !== "测试") throw new HttpError(400, "任务类型无效");
 
   const due = typeof dueAt === "string" ? new Date(dueAt) : new Date(Number.NaN);
   if (Number.isNaN(due.getTime())) throw new HttpError(400, "截止时间无效");
