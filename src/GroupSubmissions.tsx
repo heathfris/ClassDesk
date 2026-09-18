@@ -4,7 +4,7 @@ interface GroupAssignment {
   id: string;
   title: string;
   assignedOn: string;
-  kind: "练习" | "作业";
+  kind: "练习" | "作业" | "测试";
   dueAt: string;
   members: Array<{ studentId: string; name: string; submittedAt: string | null }>;
 }
@@ -32,7 +32,7 @@ function AssignmentCard({ assignment }: { assignment: GroupAssignment }) {
 export default function GroupSubmissions() {
   const [assignments, setAssignments] = useState<GroupAssignment[]>([]);
   const [groupNumber, setGroupNumber] = useState<number>();
-  const [kindTab, setKindTab] = useState<"作业" | "练习">("作业");
+  const [kindTab, setKindTab] = useState<"作业" | "练习" | "测试">("作业");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
 
@@ -54,7 +54,7 @@ export default function GroupSubmissions() {
 
   if (loading) return <p className="module-loading">正在读取本组提交情况…</p>;
   if (error) return <p className="error" role="alert">{error}</p>;
-  const sections = (["作业", "练习"] as const).map((kind) => ({
+  const sections = (["作业", "练习", "测试"] as const).map((kind) => ({
     kind,
     title: `${kind}提交情况`,
     assignments: assignments

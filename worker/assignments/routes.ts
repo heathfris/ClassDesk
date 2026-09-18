@@ -10,6 +10,7 @@ import {
   sequenceAfterIdentityEdit,
   updateTargetHistory,
   type AssignmentInput,
+  type AssignmentKind,
   type TargetSnapshot,
 } from "./domain";
 
@@ -17,7 +18,7 @@ interface AssignmentRow {
   id: string;
   title: string;
   assigned_on: string;
-  kind: "练习" | "作业";
+  kind: AssignmentKind;
   note: string;
   due_at: string;
   status: "draft" | "published" | "trashed";
@@ -45,7 +46,7 @@ interface GroupSubmissionRow {
   title: string;
   export_sequence: number | null;
   assigned_on: string;
-  kind: "练习" | "作业";
+  kind: AssignmentKind;
   due_at: string;
   student_id: string;
   student_name: string;
@@ -77,7 +78,7 @@ function assignmentJson(row: AssignmentRow) {
   };
 }
 
-function defaultTitle(assignedOn: string, kind: "练习" | "作业", sequence: number | null): string {
+function defaultTitle(assignedOn: string, kind: AssignmentKind, sequence: number | null): string {
   const [, month, day] = assignedOn.split("-").map(Number);
   return `${month}.${day}${kind}${sequence && sequence > 1 ? sequence : ""}`;
 }
@@ -184,7 +185,7 @@ async function groupSubmissions(db: D1Database, account: CurrentAccount): Promis
     id: string;
     title: string;
     assignedOn: string;
-    kind: "练习" | "作业";
+    kind: AssignmentKind;
     dueAt: string;
     members: Array<{ studentId: string; name: string; submittedAt: string | null }>;
   }>();
@@ -230,7 +231,7 @@ async function administratorSubmissions(db: D1Database): Promise<Response> {
     id: string;
     title: string;
     assignedOn: string;
-    kind: "练习" | "作业";
+    kind: AssignmentKind;
     dueAt: string;
     groups: Map<number, Array<{ studentId: string; name: string; submittedAt: string | null; submissionId: string | null }>>;
   }>();

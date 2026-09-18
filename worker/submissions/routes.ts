@@ -3,6 +3,7 @@ import { AwsClient } from "aws4fetch";
 import { auditStatement } from "../auth/routes";
 import { getCurrentAccount, requireRole, type CurrentAccount } from "../auth/current-user";
 import { errorResponse, HttpError, readJsonObject, requireSameOrigin } from "../http";
+import type { AssignmentKind } from "../assignments/domain";
 import { readUploadInput, retentionEnd, uploadExpiresAt } from "./domain";
 
 interface StudentRow { id: string }
@@ -43,7 +44,7 @@ interface SubmissionRow {
 
 interface DownloadRow extends SubmissionRow {
   assigned_on: string;
-  kind: "练习" | "作业";
+  kind: AssignmentKind;
   export_sequence: number | null;
   student_name: string;
 }
