@@ -4,7 +4,9 @@
 
 - 当前功能基线：`origin/main@d22458c`，版本 `v0.1.2`，已合并今日考勤场次与点名及 Issue #11 的`测试`任务类型。
 - Issue #11 已同步到本地与远端 `main`；测试预览已验证。
-- Issue #12：远端 D1 已于 `2026-09-18 08:03:37` UTC 应用 `0009_assignment_test_kind.sql`；修复提交已推送至 `codex/issue-12-remote-d1-migration` 并开 PR #13，合并后远端仓库与 D1 状态一致。
+- Issue #12：远端 D1 已于 `2026-09-18 08:03:37` UTC 应用 `0009_assignment_test_kind.sql`；修复提交已推送至 `codex/issue-12-remote-d1-migration` 并开 PR #13（含修复、验证文档、四份文档同步共 3 个提交），合并后远端仓库与 D1 状态一致。Issue #12 已留进展评论，其前两条验收条件已满足。
+- 预览地址暴露面（2026-09-18 只读核查）：共 42 个可公开访问的预览地址（33 个版本预览 + 9 个别名预览），**与生产共用同一套 D1/R2 绑定**，无隔离环境。用户决定暂不处置；关闭方式为 `wrangler.jsonc` 的 `"preview_urls": false`，尚未执行。
+- 正式 D1/R2 已在真实使用中（2026-09-18 16:17–16:39 连续 `submission.create`）。
 - `CHANGELOG.md` 按版本记录变更；主工作区的 `outputs/` 未删除或纳入本功能分支。
 - 当前架构：一个 Cloudflare Worker + Static Assets + D1 + 私有 R2 + Cron。正式入口为 `https://classdesk.date`，`workers.dev` 仅作回退入口。
 - 腾讯云迁移已中止，仅保留 `codex/archive/tencent-cloudbase-migration` 历史归档。
@@ -60,6 +62,7 @@
 4. 在只读边界内核对 Cloudflare Worker 版本、Cron、D1 清理队列和 R2 对象；发现冲突就停止云端写操作。
 5. 补齐正式跨日期请假、完成率台账和 Excel，严格按 `docs/requirements.md` 与模板验收。
 6. 使用脱敏测试数据完成分角色浏览器验收，再由用户决定是否进行真实数据初始化、部署或发布。
+7. 待用户授权后关闭预览地址暴露面：在 `wrangler.jsonc` 增加 `"preview_urls": false` 并重新部署，使 42 个预览地址一次性失效（历史版本本身保留，不影响回滚）。
 
 ## 接手检查清单
 

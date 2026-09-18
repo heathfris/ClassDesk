@@ -331,6 +331,7 @@ V1 请假字段只有：
 - 当前主线功能基线为 `origin/main@d22458c`（`v0.1.2`），已包含今日考勤场次与点名及`测试`任务类型；历史提交功能基线 `codex/submission-upload@85cd6fc` 仅供追溯。
 - 2026-09-16 更新：自有域名 `classdesk.date` 已绑定 Cloudflare Worker 自定义域，作为正式入口；不租用传统服务器。
 - Cloudflare 默认域名 `*.workers.dev` 在中国大陆被整体阻断（DNS 污染 + SNI 阻断），仅保留为海外回退入口，不作为正式入口。
+- 预览地址不是隔离环境：`classdesk` 的版本预览地址与别名预览地址共 42 个，默认公开可访问，且与生产共用同一套 D1 `classdesk` 和 R2 `classdesk-submissions` 绑定（账号内不存在独立的 preview/staging 环境）。(2026-09-18 只读核查) 上线前须在 `wrangler.jsonc` 设置 `"preview_urls": false` 并重新部署；仅用 Dashboard 关闭会在下次部署时被覆盖。该处置尚未执行，需单独授权。
 - 腾讯云迁移已中止，仅保存在 `codex/archive/tencent-cloudbase-migration` 历史归档，不得合入 `main`。
 - 自有域名托管于 Cloudflare 境外边缘节点，无需 ICP 备案；域名注册本身不触发备案义务。
 - 业务接口和页面采用 Serverless 方式运行。
@@ -341,7 +342,7 @@ V1 请假字段只有：
 - 数据库保存账号、任务、快照、提交元数据、考勤、请假和日志，不把大文件写入数据库。
 - 批量下载优先在管理员浏览器中完成，避免服务器生成和暂存约 200 MB 的 ZIP。
 - 公开登录入口前必须对失败登录按账号和来源限速，避免四位初始密码被反复尝试。
-- WorkBuddy 的云端验收仅是外部交接证据；本 worktree 当前未独立验证云端状态，且本次收口不创建、变更、删除或部署 Cloudflare 或腾讯云资源。
+- WorkBuddy 的云端验收仅是外部交接证据；本次收口除对正式 D1/R2 的只读检查外，未创建、变更、删除或部署 Cloudflare 或腾讯云资源。
 - 全班启用前仍须复核免费额度、实际配额、账号状态及浏览器兼容性，并完成第 14 节的全部验收。
 
 ## 14. V1 验收标准

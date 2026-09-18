@@ -55,6 +55,9 @@ ClassDesk 是潍坊学院 2023 级数字媒体技术班的单班级工作台，�
 - 若 R2 清理队列、D1 状态、Cron 运行记录或 R2 实物对象矛盾，立即停止写操作并报告阻塞；不得手工批量删除对象。
 - Cloudflare 在任何替代架构完成完整验收前均保留为回退版本。
 - 本次版本为 `v0.1.2`；功能验证使用本地 D1，除应用 `0009_assignment_test_kind.sql` 外未创建、变更或删除其他正式 Cloudflare 资源。
+- 预览地址暴露面（2026-09-18 只读核查）：`classdesk` 存在 33 个版本预览地址和 9 个别名预览地址，共 42 个 `<前缀或别名>-classdesk.heathfris-lab.workers.dev`，默认公开可访问，且**与生产共用同一套 D1 `classdesk` 与 R2 `classdesk-submissions` 绑定**——账号内不存在独立的 preview/staging 环境（`environments/preview|staging` 返回 10092）。不得把预览地址当作隔离环境，也不得在其上做写操作。
+- 关闭预览地址的可行方式是在 `wrangler.jsonc` 增加 `"preview_urls": false` 并重新部署（仅用 Dashboard 关闭会在下次 wrangler 部署时被覆盖）；用户 2026-09-18 已决定暂不处置，该项**尚未执行**，属待授权动作。
+- 正式 D1/R2 已存在真实使用痕迹（2026-09-18 16:17–16:39 连续 `submission.create`）。除只读检查外的任何云端操作都必须单独明确授权。
 
 ## Git 与交付
 
