@@ -1,0 +1,40 @@
+// 隔离测试环境配置:独立 Worker + 独立 D1 + 独立 R2,与生产零共享。
+// 部署:npx wrangler deploy -c wrangler.test.jsonc(前端静态资源需先 npm run build 产出 dist/client)
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "classdesk-test",
+  "main": "./worker/index.ts",
+  "compatibility_date": "2026-09-14",
+  "preview_urls": false,
+  "workers_dev": true,
+  "routes": [
+    {
+      "pattern": "test.classdesk.date",
+      "custom_domain": true
+    }
+  ],
+  "assets": {
+    "directory": "./dist/client",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "vars": {
+    "R2_BUCKET_NAME": "classdesk-test-submissions"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "classdesk-test",
+      "database_id": "aad4d9ff-2129-4ed8-a7b2-876b75cff7ea"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "SUBMISSIONS",
+      "bucket_name": "classdesk-test-submissions"
+    }
+  ],
+  "observability": {
+    "enabled": true
+  }
+}
