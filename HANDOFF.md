@@ -2,9 +2,9 @@
 
 ## 当前基线
 
-- 当前功能基线：`origin/main@d22458c`，版本 `v0.1.2`，已合并今日考勤场次与点名及 Issue #11 的`测试`任务类型。
+- 当前功能基线：`origin/main@d5679f6`，版本 `v0.1.2`，已合并今日考勤场次与点名、Issue #11 的`测试`任务类型及本次安全与质量修复。
 - Issue #11 已同步到本地与远端 `main`；测试预览已验证。
-- Issue #12：远端 D1 已于 `2026-09-18 08:03:37` UTC 应用 `0009_assignment_test_kind.sql`；修复提交已推送至 `codex/issue-12-remote-d1-migration` 并开 PR #13。远端迁移、结构对账和 Preview 功能验收均已完成，合并后远端仓库与 D1 状态一致。
+- Issue #12：远端 D1 已于 `2026-09-18 08:03:37` UTC 应用 `0009_assignment_test_kind.sql`；修复提交已合并到 `main`（`0f2c024`），远端迁移、结构对账和 Preview 功能验收均已完成。
 - 预览地址暴露面已于 2026-09-20 处置完毕：`wrangler.jsonc` 增加并提交 `"preview_urls": false`（test 分支 `3defc67`），生产重新部署为版本 `1ca01db3`；抽样历史预览地址返回 Cloudflare 空页（失效），`classdesk.date` 与 workers.dev 回退入口均正常。
 - 2026-09-20 起新增隔离测试环境（用户授权）：独立 Worker `classdesk-test` + 独立 D1 `classdesk-test`（`aad4d9ff-2129-4ed8-a7b2-876b75cff7ea`）+ 独立 R2 桶 `classdesk-test-submissions`，入口 `https://test.classdesk.date`，与生产零共享；详见 `docs/superpowers/plans/2026-09-20-test-environment.md`。
 - 正式 D1/R2 已在真实使用中（2026-09-18 16:17–16:39 连续 `submission.create`）。
@@ -15,7 +15,7 @@
 ## 已实现
 
 - 账号登录、HttpOnly 会话、角色授权和退出登录。
-- 所有角色自助修改密码；新密码至少 4 个字符。
+- 所有角色自助修改密码；新密码至少 8 个字符；初始/管理员重置密码仍为学号后四位。
 - 班长/教师学生管理：创建、编辑姓名/学号/性别/组别/组长标记/默认应交状态/原因/考勤序号，启用/停用账号，重置为学号后四位。
 - 任务草稿、发布、编辑、回收站、恢复、永久删除和任务名称序号。
 - 任务类型支持`练习`、`作业`和`测试`；`测试`在管理员、学生和组长端沿用既有提交、状态与 ZIP 导出流程。
@@ -36,7 +36,7 @@
 - 本地带数据对比（SQLite）：原版 `0009` 执行失败于 `FOREIGN KEY constraint failed`；修正版成功且外键校验通过。
 - Preview 验收：`测试`任务创建返回 201，编辑和发布返回 200，详情状态为`published`且标题更新生效；`练习`、`作业`创建回归均返回 201。
 - 所有验收任务均在确认无上传和提交后精确清理，测试任务及目标快照剩余 0；审计事件按系统规则保留。
-- 主工作区全量测试：841 项通过。失败 2 个文件均位于 `.worktrees/tencent-cloudbase-archive/`（已中止的腾讯云归档，缺 `@cloudbase/js-sdk` 依赖），与主项目无关。
+- 本次安全与质量修复验证：20 个测试文件、119 个测试全部通过；TypeScript、生产构建和 `git diff --check` 均通过。
 
 ## 2026-09-20 隔离测试环境（test 分支）
 
@@ -45,7 +45,7 @@
 - 验证：`test.classdesk.date` 登录页 200；合成管理员 `owner@classdesk.test` 登录 200；`/api/students` 仅返回合成学生；生产 Worker 版本仍为 `1ca01db3`，生产 D1/R2 未动。
 - CI：`.github/workflows/deploy-test.yml` 在 push 到 `test` 分支时自动迁移 + 部署测试环境；GitHub Secret `CLOUDFLARE_ACCOUNT_ID` 已写入。
 - 两项凭证配置已于 2026-09-20 补齐：用户在 Dashboard 创建令牌后写入 GitHub Secrets（`CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID`）与测试 Worker secrets（`R2_ACCOUNT_ID`、`R2_ACCESS_KEY_ID`、`R2_SECRET_ACCESS_KEY`）。CI 手动触发全绿（run 35487112034，29s）。端到端验证通过：班长建`练习`任务并发布 → 合成学生预签名上传 → R2 对象取回解压内容一致 → `complete` 返回提交记录。桌面明文凭证文件已于 2026-09-20 删除并核验不存在。
-- 本地 `test` 分支已推送 `origin/test`（`5b542ff`）；远端旧 test 历史以 `-s ours` 合并保留、未强推。
+- 本地 `test` 分支已推送 `origin/test`（`48f8124`）；随后已合并并推送到 `origin/main`（`d5679f6`），未强推。
 
 ## 仍未完成或未完成验收
 
@@ -54,12 +54,12 @@
 - 正式库 36 名学生、教师和班长账号的初始化状态，需要在用户授权下通过真实数据和真实浏览器复核，不能仅凭代码或旧交接材料确认。
 - Cloudflare Preview 已通过 PR 验证；正式 Worker、Cron、D1 清理队列和 R2 实物对象仍未完成独立云端验收，不据此声称 V1 正式完成。
 - `0009_assignment_test_kind.sql` 已在远端 D1 应用并复核通过；Preview 的`测试`创建、显示、编辑、发布及`练习`、`作业`回归均已完成。
-- PR #13 尚未合并；远端仓库中的 `0009` 仍是会失败的旧版本，新环境重建数据库时会踩到该问题。
+- PR #13 已合并；`0009_assignment_test_kind.sql` 的旧版外键风险已由合并后的迁移脚本处理，新环境使用当前迁移链。
 
 ## 当前风险
 
 - R2 物理清理必须同时核对 D1 状态、清理队列、Cron 运行记录和对象实物。若互相矛盾，停止写操作，不手工批量删除。
-- 初始/重置密码为学号后四位，上线前必须确认失败登录限速、账号状态和真实账号安全策略。
+- 初始/重置密码为学号后四位；失败登录限速已在代码中实现，生产部署后仍需用脱敏账号完成真实浏览器验收。
 - 角色权限需要用真实浏览器分别验证：班长、教师、普通学生和组长不能越权访问页面或 API。
 - `docs/requirements.md` 的 V1 验收仍未全部完成；当前是可继续开发和测试的基线，不是全班正式启用结论。
 - 主工作区的 `AGENTS.md`、`HANDOFF.md` 曾被标记 `skip-worktree` 并在工作区保留旧版改动。该标记已清除，本地旧版本备份于 `.workbuddy/backup-20260918/`，必要时可对比。
@@ -68,7 +68,7 @@
 
 ## 建议下一步
 
-1. ~~合并 PR #13~~（已合并，`0f2c024`）；~~关闭预览地址暴露面~~（2026-09-20 已完成，见上文测试环境一节）。
+1. ~~合并 PR #13~~（已合并，`0f2c024`）；~~关闭预览地址暴露面~~（2026-09-20 已完成，见上文测试环境一节）；本次修复已合并到 `main`（`d5679f6`）。
 2. 对“今日考勤”完成脱敏真实浏览器验收；原始模板位于 `E:\work_short\考勤`，不得直接修改。
 3. 在只读边界内核对 Cloudflare Worker 版本、Cron、D1 清理队列和 R2 对象；发现冲突就停止云端写操作。
 4. 补齐正式跨日期请假、完成率台账和 Excel，严格按 `docs/requirements.md` 与模板验收。

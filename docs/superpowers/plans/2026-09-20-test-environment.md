@@ -23,8 +23,7 @@
   - 抽样历史预览地址 `5268a863-classdesk.heathfris-lab.workers.dev` 返回 Cloudflare
     "There is nothing here yet" 空页,即预览地址已失效(设置作用于 Worker 级别,42 个地址同规则)。
   - 部署输出中不再生成新版本预览地址;workers.dev 回退入口正常返回登录页。
-- 遗留:`wrangler.jsonc` 的这一行改动**尚未提交 Git**。它将随测试分支一并推送;
-  是否同时合入 `main` 待用户后续授权。
+- `wrangler.jsonc` 的 `preview_urls: false` 已提交并推送到 `test`、`main`，生产预览地址处置已完成。
 
 ---
 
