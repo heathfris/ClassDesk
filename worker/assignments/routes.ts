@@ -1,6 +1,7 @@
 import { auditStatement } from "../auth/routes";
 import { getCurrentAccount, requireRole, type CurrentAccount } from "../auth/current-user";
 import { errorResponse, HttpError, readJsonObject, requireSameOrigin } from "../http";
+import { sanitizeFilenamePart } from "../filenames";
 import { retentionEnd as submissionRetentionEnd } from "../submissions/domain";
 import {
   assignmentBucket,
@@ -276,7 +277,7 @@ async function exportManifest(db: D1Database, id: string, input: Record<string, 
     archiveFilename, rootDirectory,
     entries: results.map((row) => {
       const groupName = `${["零", "一", "二", "三", "四", "五", "六"][row.group_number]}组`;
-      return { submissionId: row.id, groupDirectory: renderTemplate(input.groupDirectoryTemplate ?? "{groupName}", { ...variables, groupName }), exportFilename: `${taskDate}-${row.student_name}-${assignment.kind}${sequence}.${row.file_extension}` };
+      return { submissionId: row.id, groupDirectory: renderTemplate(input.groupDirectoryTemplate ?? "{groupName}", { ...variables, groupName }), exportFilename: `${taskDate}-${sanitizeFilenamePart(row.student_name)}-${assignment.kind}${sequence}.${row.file_extension}` };
     }),
   });
 }

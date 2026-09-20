@@ -51,12 +51,12 @@ describe("authentication HTTP primitives", () => {
     expect(renewSessionCookie(request)).toContain("Max-Age=2592000");
   });
 
-  it("accepts a four-character new password", () => {
-    expect(readNewPassword({ newPassword: "1234" })).toBe("1234");
+  it("accepts an eight-character new password", () => {
+    expect(readNewPassword({ newPassword: "12345678" })).toBe("12345678");
   });
 
-  it("rejects a password shorter than four characters", () => {
-    expect(() => readNewPassword({ newPassword: "123" })).toThrowError(
+  it("rejects a new password shorter than eight characters", () => {
+    expect(() => readNewPassword({ newPassword: "1234567" })).toThrowError(
       expect.objectContaining({ status: 400 }),
     );
   });

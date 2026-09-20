@@ -1,6 +1,7 @@
 import { clearSessionCookie, getSessionToken, renewSessionCookie, serializeSessionCookie } from "./cookies";
 import { getCurrentAccount, type CurrentAccount } from "./current-user";
 import { hashPassword, verifyPassword } from "./password";
+import { nextLoginAttempt, type LoginAttemptState } from "./login-rate-limit";
 import {
   createSessionToken,
   hashSessionToken,
@@ -24,6 +25,68 @@ interface AccountRow {
   password_hash: string;
   group_number: number | null;
   is_group_leader: number | null;
+}
+
+export function loginSource(request: Request): string {
+  return request.headers.get("CF-Connecting-IP")?.trim() || "unknown";
+}
+
+async function readLoginRateLimit(
+  db: D1Database,
+  identifier: string,
+  source: string,
+): Promise<LoginAttemptState | null> {
+  const row = await db.prepare(
+    `SELECT failure_count AS failureCount, window_started_at AS windowStartedAt,
+            locked_until AS lockedUntil
+     FROM login_rate_limits WHERE identifier = ?1 AND source = ?2`,
+  ).bind(identifier, source).first<LoginAttemptState>();
+  return row ?? null;
+}
+
+async function assertLoginAllowed(
+  db: D1Database,
+  identifier: string,
+  source: string,
+  now = new Date(),
+): Promise<void> {
+  const state = await readLoginRateLimit(db, identifier, source);
+  if (state?.lockedUntil && state.lockedUntil > now.toISOString()) {
+    throw new HttpError(429, "登录失败次数过多，请稍后再试");
+  }
+}
+
+async function recordLoginFailure(
+  db: D1Database,
+  identifier: string,
+  source: string,
+  now = new Date(),
+): Promise<boolean> {
+  const next = nextLoginAttempt(await readLoginRateLimit(db, identifier, source), now);
+  await db.prepare(
+    `INSERT INTO login_rate_limits (
+       identifier, source, failure_count, window_started_at, locked_until, updated_at
+     ) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+     ON CONFLICT(identifier, source) DO UPDATE SET
+       failure_count = excluded.failure_count,
+       window_started_at = excluded.window_started_at,
+       locked_until = excluded.locked_until,
+       updated_at = excluded.updated_at`,
+  ).bind(
+    identifier, source, next.state.failureCount, next.state.windowStartedAt,
+    next.state.lockedUntil, now.toISOString(),
+  ).run();
+  return next.blocked;
+}
+
+async function clearLoginFailures(
+  db: D1Database,
+  identifier: string,
+  source: string,
+): Promise<void> {
+  await db.prepare(
+    "DELETE FROM login_rate_limits WHERE identifier = ?1 AND source = ?2",
+  ).bind(identifier, source).run();
 }
 
 function accountJson(account: CurrentAccount) {
@@ -52,8 +115,8 @@ function requiredString(
 
 export function readNewPassword(body: Record<string, unknown>): string {
   const password = requiredString(body, "newPassword");
-  if (password.length < 4) {
-    throw new HttpError(400, "新密码至少需要 4 个字符");
+  if (password.length < 8) {
+    throw new HttpError(400, "新密码至少需要 8 个字符");
   }
   return password;
 }
@@ -131,6 +194,8 @@ async function login(request: Request, env: Env): Promise<Response> {
   const body = await readJsonObject(request);
   const identifier = requiredString(body, "identifier").toLowerCase();
   const password = requiredString(body, "password");
+  const source = loginSource(request);
+  await assertLoginAllowed(env.DB, identifier, source);
   const row = await env.DB.prepare(
     `SELECT accounts.id, accounts.role, accounts.identifier,
             accounts.display_name, accounts.password_hash,
@@ -147,14 +212,18 @@ async function login(request: Request, env: Env): Promise<Response> {
   );
 
   if (!row || !passwordMatches) {
+    const blocked = await recordLoginFailure(env.DB, identifier, source);
     await auditStatement(env.DB, {
       actorId: null,
       action: "auth.login",
       targetId: row?.id ?? null,
       result: "failure",
     }).run();
+    if (blocked) throw new HttpError(429, "登录失败次数过多，请稍后再试");
     throw new HttpError(401, "账号或密码错误");
   }
+
+  await clearLoginFailures(env.DB, identifier, source);
 
   const account: CurrentAccount = {
     id: row.id,

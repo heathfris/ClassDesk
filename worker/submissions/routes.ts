@@ -3,6 +3,7 @@ import { AwsClient } from "aws4fetch";
 import { auditStatement } from "../auth/routes";
 import { getCurrentAccount, requireRole, type CurrentAccount } from "../auth/current-user";
 import { errorResponse, HttpError, readJsonObject, requireSameOrigin } from "../http";
+import { sanitizeFilenamePart } from "../filenames";
 import type { AssignmentKind } from "../assignments/domain";
 import { readUploadInput, retentionEnd, uploadExpiresAt } from "./domain";
 
@@ -66,6 +67,7 @@ function awsDate(date: Date): string {
 export async function createSignedUploadRequest(
   env: Env,
   objectKey: string,
+  declaredSize = 0,
   now = new Date(),
 ): Promise<Request> {
   const path = [env.R2_BUCKET_NAME, ...objectKey.split("/")]
@@ -80,7 +82,8 @@ export async function createSignedUploadRequest(
     region: "auto",
   }).sign(url, {
     method: "PUT",
-    aws: { signQuery: true, datetime: awsDate(now) },
+    headers: { "content-length": String(declaredSize) },
+    aws: { signQuery: true, allHeaders: true, datetime: awsDate(now) },
   });
 }
 
@@ -145,7 +148,7 @@ async function createUpload(request: Request, env: Env, assignmentId: string): P
   const expiresAt = uploadExpiresAt(now);
   const id = crypto.randomUUID();
   const objectKey = `assignments/${assignmentId}/${studentId}/${crypto.randomUUID()}.${extensionOf(input.originalFilename)}`;
-  const signed = await createSignedUploadRequest(env, objectKey, now);
+  const signed = await createSignedUploadRequest(env, objectKey, input.fileSize, now);
   await env.DB.batch([
     ...(old ? [env.DB.prepare(
       `INSERT INTO object_cleanup (object_key, cleanup_after, reason)
@@ -281,7 +284,7 @@ async function completeUpload(request: Request, env: Env, uploadId: string): Pro
 
 function downloadFilename(row: DownloadRow): string {
   const [, month, day] = row.assigned_on.split("-").map(Number);
-  return `${month}.${day}-${row.student_name}-${row.kind}${row.export_sequence && row.export_sequence > 1 ? row.export_sequence : ""}.${row.file_extension}`;
+  return `${month}.${day}-${sanitizeFilenamePart(row.student_name)}-${row.kind}${row.export_sequence && row.export_sequence > 1 ? row.export_sequence : ""}.${row.file_extension}`;
 }
 
 async function downloadSubmission(request: Request, env: Env, submissionId: string): Promise<Response> {

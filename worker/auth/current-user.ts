@@ -13,6 +13,8 @@ export interface CurrentAccount {
   isGroupLeader?: boolean;
 }
 
+const SESSION_RENEWAL_INTERVAL_MS = 60 * 60 * 1000;
+
 interface AccountRow {
   id: string;
   role: AccountRole;
@@ -21,6 +23,7 @@ interface AccountRow {
   session_id: string;
   group_number: number | null;
   is_group_leader: number | null;
+  last_seen_at: string;
 }
 
 export async function getCurrentAccount(
@@ -38,6 +41,7 @@ export async function getCurrentAccount(
     .prepare(
       `SELECT accounts.id, accounts.role, accounts.identifier,
               accounts.display_name, sessions.id AS session_id,
+              sessions.last_seen_at,
               students.group_number, students.is_group_leader
        FROM sessions
        JOIN accounts ON accounts.id = sessions.account_id
@@ -54,12 +58,14 @@ export async function getCurrentAccount(
     return null;
   }
 
-  await db
-    .prepare(
-      "UPDATE sessions SET last_seen_at = ?1, expires_at = ?2 WHERE id = ?3",
-    )
-    .bind(now, sessionExpiresAt(), row.session_id)
-    .run();
+  if (Date.parse(now) - Date.parse(row.last_seen_at) >= SESSION_RENEWAL_INTERVAL_MS) {
+    await db
+      .prepare(
+        "UPDATE sessions SET last_seen_at = ?1, expires_at = ?2 WHERE id = ?3",
+      )
+      .bind(now, sessionExpiresAt(), row.session_id)
+      .run();
+  }
 
   return {
     id: row.id,
