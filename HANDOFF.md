@@ -5,7 +5,8 @@
 - 当前功能基线：`origin/main@d22458c`，版本 `v0.1.2`，已合并今日考勤场次与点名及 Issue #11 的`测试`任务类型。
 - Issue #11 已同步到本地与远端 `main`；测试预览已验证。
 - Issue #12：远端 D1 已于 `2026-09-18 08:03:37` UTC 应用 `0009_assignment_test_kind.sql`；修复提交已推送至 `codex/issue-12-remote-d1-migration` 并开 PR #13。远端迁移、结构对账和 Preview 功能验收均已完成，合并后远端仓库与 D1 状态一致。
-- 预览地址暴露面（2026-09-18 只读核查）：共 42 个可公开访问的预览地址（33 个版本预览 + 9 个别名预览），**与生产共用同一套 D1/R2 绑定**，无隔离环境。用户决定暂不处置；关闭方式为 `wrangler.jsonc` 的 `"preview_urls": false`，尚未执行。
+- 预览地址暴露面已于 2026-09-20 处置完毕：`wrangler.jsonc` 增加并提交 `"preview_urls": false`（test 分支 `3defc67`），生产重新部署为版本 `1ca01db3`；抽样历史预览地址返回 Cloudflare 空页（失效），`classdesk.date` 与 workers.dev 回退入口均正常。
+- 2026-09-20 起新增隔离测试环境（用户授权）：独立 Worker `classdesk-test` + 独立 D1 `classdesk-test`（`aad4d9ff-2129-4ed8-a7b2-876b75cff7ea`）+ 独立 R2 桶 `classdesk-test-submissions`，入口 `https://test.classdesk.date`，与生产零共享；详见 `docs/superpowers/plans/2026-09-20-test-environment.md`。
 - 正式 D1/R2 已在真实使用中（2026-09-18 16:17–16:39 连续 `submission.create`）。
 - `CHANGELOG.md` 按版本记录变更；主工作区的 `outputs/` 未删除或纳入本功能分支。
 - 当前架构：一个 Cloudflare Worker + Static Assets + D1 + 私有 R2 + Cron。正式入口为 `https://classdesk.date`，`workers.dev` 仅作回退入口。
@@ -37,6 +38,15 @@
 - 所有验收任务均在确认无上传和提交后精确清理，测试任务及目标快照剩余 0；审计事件按系统规则保留。
 - 主工作区全量测试：841 项通过。失败 2 个文件均位于 `.worktrees/tencent-cloudbase-archive/`（已中止的腾讯云归档，缺 `@cloudbase/js-sdk` 依赖），与主项目无关。
 
+## 2026-09-20 隔离测试环境（test 分支）
+
+- 云端资源（用户授权创建）：D1 `classdesk-test`、R2 `classdesk-test-submissions`、Worker `classdesk-test`（无 Cron、`preview_urls: false`）。
+- 测试库已应用 `0001`–`0009` 全部迁移并播种 `dev/seed.sql` 合成数据（2 管理员 + 5 合成学生，无任何真实资料）。
+- 验证：`test.classdesk.date` 登录页 200；合成管理员 `owner@classdesk.test` 登录 200；`/api/students` 仅返回合成学生；生产 Worker 版本仍为 `1ca01db3`，生产 D1/R2 未动。
+- CI：`.github/workflows/deploy-test.yml` 在 push 到 `test` 分支时自动迁移 + 部署测试环境；GitHub Secret `CLOUDFLARE_ACCOUNT_ID` 已写入。
+- 两项凭证配置已于 2026-09-20 补齐：用户在 Dashboard 创建令牌后写入 GitHub Secrets（`CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID`）与测试 Worker secrets（`R2_ACCOUNT_ID`、`R2_ACCESS_KEY_ID`、`R2_SECRET_ACCESS_KEY`）。CI 手动触发全绿（run 35487112034，29s）。端到端验证通过：班长建`练习`任务并发布 → 合成学生预签名上传 → R2 对象取回解压内容一致 → `complete` 返回提交记录。桌面明文凭证文件已于 2026-09-20 删除并核验不存在。
+- 本地 `test` 分支已推送 `origin/test`（`5b542ff`）；远端旧 test 历史以 `-s ours` 合并保留、未强推。
+
 ## 仍未完成或未完成验收
 
 - 正式跨日期请假记录、完成率台账和两类 Excel 尚未实现完整业务闭环；本次“请假”仅是单个考勤场次状态。
@@ -58,12 +68,12 @@
 
 ## 建议下一步
 
-1. 合并 PR #13，使远端仓库中的 `0009_assignment_test_kind.sql` 与已迁移的远端 D1 状态一致。
+1. ~~合并 PR #13~~（已合并，`0f2c024`）；~~关闭预览地址暴露面~~（2026-09-20 已完成，见上文测试环境一节）。
 2. 对“今日考勤”完成脱敏真实浏览器验收；原始模板位于 `E:\work_short\考勤`，不得直接修改。
 3. 在只读边界内核对 Cloudflare Worker 版本、Cron、D1 清理队列和 R2 对象；发现冲突就停止云端写操作。
 4. 补齐正式跨日期请假、完成率台账和 Excel，严格按 `docs/requirements.md` 与模板验收。
 5. 使用脱敏测试数据完成分角色浏览器验收，再由用户决定是否进行真实数据初始化、部署或发布。
-6. 待用户授权后关闭预览地址暴露面：在 `wrangler.jsonc` 增加 `"preview_urls": false` 并重新部署，使 42 个预览地址一次性失效（历史版本本身保留，不影响回滚）。
+6. 继续使用 `test` 分支和合成数据做功能验收；不得把测试网址当作生产环境，也不得向测试环境导入真实学生资料。
 
 ## 接手检查清单
 

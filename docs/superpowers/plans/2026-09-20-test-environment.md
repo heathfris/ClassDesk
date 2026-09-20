@@ -28,7 +28,7 @@
 
 ---
 
-## 第二部分:隔离测试环境方案(待授权)
+## 第二部分:隔离测试环境方案(已实施)
 
 ### 架构
 
@@ -75,8 +75,8 @@ Cookie 为各域名独立,会话存于各自 D1,互不串扰。
 |---|---|---|---|
 | 1 | D1 数据库 `classdesk-test` | `aad4d9ff-2129-4ed8-a7b2-876b75cff7ea`;空库,已应用全部 9 个迁移并播种 | ✅ 已创建(2026-09-20) |
 | 2 | R2 桶 `classdesk-test-submissions` | 空桶 | ✅ 已创建(2026-09-20) |
-| 3 | Worker secrets ×3 | `R2_ACCOUNT_ID`、`R2_ACCESS_KEY_ID`、`R2_SECRET_ACCESS_KEY`(预签名上传用)。需在 Dashboard 新建一个仅限测试桶的 R2 API Token,再用 `wrangler secret put` 写入测试 Worker | ⏳ 待用户提供凭证 |
-| 4 | GitHub Secrets | `CLOUDFLARE_API_TOKEN`(最小权限:Workers Scripts Edit、D1 Edit、R2 Edit、Account Read)+ `CLOUDFLARE_ACCOUNT_ID`。Token 需你在 Dashboard 创建;写入 GitHub 可由我用 `gh secret set` 完成(已确认 gh 已登录且具 repo/workflow 权限) | ⏳ 待用户提供 Token |
+| 3 | Worker secrets ×3 | `R2_ACCOUNT_ID`、`R2_ACCESS_KEY_ID`、`R2_SECRET_ACCESS_KEY`(预签名上传用),已写入测试 Worker | ✅ 已配置并通过端到端验证(2026-09-20) |
+| 4 | GitHub Secrets | `CLOUDFLARE_API_TOKEN`(最小权限:Workers Scripts Edit、D1 Edit、R2 Edit、Account Read)+ `CLOUDFLARE_ACCOUNT_ID` | ✅ 已配置并通过 CI 验证(2026-09-20) |
 | 5 | 自定义域 `test.classdesk.date` | zone 新增子域,不动现有记录 | ✅ 已绑定(部署时自动创建) |
 
 ### 已获授权、将实施的部分(来自用户 2026-09-20 指示)
