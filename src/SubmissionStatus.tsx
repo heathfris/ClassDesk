@@ -1,5 +1,5 @@
-import { zipSync } from "fflate";
 import { useEffect, useState } from "react";
+import { createZipBlob } from "./zipExport";
 
 interface AssignmentStatus {
   id: string;
@@ -50,13 +50,14 @@ export default function SubmissionStatus() {
       const manifestResponse = await fetch(`/api/assignments/${selected.id}/export-manifest`, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ archiveNameTemplate: archiveTemplate, groupDirectoryTemplate: groupTemplate }) });
       const manifest = await manifestResponse.json() as { archiveFilename: string; rootDirectory: string; entries: Array<{ submissionId: string; groupDirectory: string; exportFilename: string }> ; error?: string };
       if (!manifestResponse.ok) throw new Error(manifest.error ?? "创建导出清单失败");
-      const files: Record<string, Uint8Array> = {};
-      for (const entry of manifest.entries) {
-        const response = await fetch(`/api/submissions/${entry.submissionId}/download`, { credentials: "same-origin" });
-        if (!response.ok) throw new Error(`读取 ${entry.exportFilename} 失败`);
-        files[`${manifest.rootDirectory}/${entry.groupDirectory}/${entry.exportFilename}`] = new Uint8Array(await response.arrayBuffer());
-      }
-      const url = URL.createObjectURL(new Blob([zipSync(files, { level: 0 })], { type: "application/zip" }));
+      const entries = (async function* () {
+        for (const entry of manifest.entries) {
+          const response = await fetch(`/api/submissions/${entry.submissionId}/download`, { credentials: "same-origin" });
+          if (!response.ok) throw new Error(`读取 ${entry.exportFilename} 失败`);
+          yield { path: `${manifest.rootDirectory}/${entry.groupDirectory}/${entry.exportFilename}`, response };
+        }
+      })();
+      const url = URL.createObjectURL(await createZipBlob(entries));
       const link = document.createElement("a"); link.href = url; link.download = manifest.archiveFilename; link.click(); URL.revokeObjectURL(url);
     } catch (reason) { setError(reason instanceof Error ? reason.message : "导出失败"); }
     finally { setExporting(false); }

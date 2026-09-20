@@ -250,13 +250,13 @@ describe("ClassDesk role-aware shell", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "修改密码" }));
     fireEvent.change(screen.getByLabelText("当前密码"), { target: { value: "1234" } });
-    fireEvent.change(screen.getByLabelText("新密码（至少 4 位）"), { target: { value: "5678" } });
+    fireEvent.change(screen.getByLabelText("新密码（至少 8 位）"), { target: { value: "56781234" } });
     fireEvent.click(screen.getByRole("button", { name: "保存新密码" }));
 
     await waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([input, init]) =>
       String(input).endsWith("/api/auth/change-password")
       && typeof init?.body === "string"
-      && init.body.includes("5678"),
+      && init.body.includes("56781234"),
     )).toBe(true));
   });
 

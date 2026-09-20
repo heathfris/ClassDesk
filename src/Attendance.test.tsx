@@ -8,6 +8,7 @@ import Attendance from "./Attendance";
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -16,7 +17,8 @@ describe("Attendance", () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url.startsWith("/api/attendance?") && init?.method === undefined) {
-        const calls = fetchMock.mock.calls.filter(([request]) => String(request).startsWith("/api/attendance?"));
+        const requestDate = new URL(`https://classdesk.test${url}`).searchParams.get("date");
+        const calls = fetchMock.mock.calls.filter(([request]) => String(request).includes(`date=${requestDate}`));
         if (calls.length === 1) return Response.json({ error: "该考勤场次尚未创建" }, { status: 404 });
         return Response.json({
           session: { id: "weekday-session", date: "2026-09-17", period: "morning", status: "open", completedAt: null, completedBy: null },

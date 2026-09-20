@@ -335,14 +335,17 @@ describe("direct R2 upload signing", () => {
     const signed = await createSignedUploadRequest(
       envFor(initialState()),
       "assignments/a/student/file name.zip",
+      123,
       new Date("2026-09-14T08:00:00.000Z"),
     );
     const url = new URL(signed.url);
     expect(signed.method).toBe("PUT");
+    expect(signed.headers.get("content-length")).toBe("123");
     expect(url.hostname).toBe("account-id.r2.cloudflarestorage.com");
     expect(decodeURIComponent(url.pathname)).toBe("/classdesk-submissions/assignments/a/student/file name.zip");
     expect(url.searchParams.get("X-Amz-Expires")).toBe("900");
     expect(url.searchParams.get("X-Amz-Credential")).toContain("/auto/s3/aws4_request");
+    expect(url.searchParams.get("X-Amz-SignedHeaders")).toContain("content-length");
     expect(signed.url).not.toContain("secret-key");
   });
 
