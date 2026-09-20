@@ -81,6 +81,18 @@ function mockApi(initialAccount: TestAccount | null, logoutFails = false, assign
           }],
         });
       }
+      if (url.endsWith("/api/completion-ledger")) {
+        return Response.json({
+          header: "23 数媒春 班 教员：张老师 班主任： 李老师",
+          settings: {
+            template: "{className} 班 教员：{teacher} 班主任： {headTeacher}",
+            values: { className: "23 数媒春", timeRange: "08：00-18：00", teacher: "张老师", headTeacher: "李老师" },
+          },
+          filename: "23 数媒春-学术指标作业完成率.xlsx",
+          columns: [{ studentId: "student-1", name: "学生甲", attendanceOrder: 1 }],
+          blocks: [{ ledgerOn: "2026-09-15", marks: { 练习: { "student-1": "submitted" }, 作业: {} } }],
+        });
+      }
       if (url.endsWith("/api/assignment-submissions")) {
         return Response.json({ assignments: [{
           id: "assignment-1", assignedOn: "2026-09-14", kind: "练习",
@@ -138,6 +150,20 @@ describe("ClassDesk role-aware shell", () => {
     render(<App />);
 
     expect(await screen.findByRole("button", { name: "今日考勤" })).not.toBeNull();
+  });
+
+  it("opens the administrator's completion ledger", async () => {
+    mockApi({
+      id: "account-owner-local",
+      role: "owner",
+      identifier: "owner@classdesk.test",
+      displayName: "本地班长",
+    });
+    render(<App />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "完成率台账" }));
+    expect(await screen.findByText("23 数媒春 班 教员：张老师 班主任： 李老师")).not.toBeNull();
+    expect(screen.getByRole("button", { name: "导出 Excel" })).not.toBeNull();
   });
 
   it("gives teachers access to student management without owner-only logs", async () => {

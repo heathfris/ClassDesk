@@ -12,6 +12,8 @@ export interface StudentInput {
   examPreparation: boolean;
   nonSubmissionReason: NonSubmissionReason | null;
   attendanceOrder: number;
+  inCompletionLedger: boolean;
+  ledgerBlankFrom: string | null;
 }
 
 function requiredString(body: Record<string, unknown>, key: string, message: string): string {
@@ -23,6 +25,16 @@ function requiredString(body: Record<string, unknown>, key: string, message: str
 function requiredBoolean(body: Record<string, unknown>, key: string): boolean {
   if (typeof body[key] !== "boolean") throw new HttpError(400, "学生资料格式无效");
   return body[key];
+}
+
+function dateOnly(value: unknown): string | null {
+  if (value === undefined || value === null || value === "") return null;
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new HttpError(400, "台账空值起始日期无效");
+  const parsed = new Date(`${value}T00:00:00Z`);
+  if (Number.isNaN(parsed.valueOf()) || parsed.toISOString().slice(0, 10) !== value) {
+    throw new HttpError(400, "台账空值起始日期无效");
+  }
+  return value;
 }
 
 export function readStudentInput(body: Record<string, unknown>): StudentInput {
@@ -38,6 +50,9 @@ export function readStudentInput(body: Record<string, unknown>): StudentInput {
   if (typeof attendanceOrder !== "number" || !Number.isInteger(attendanceOrder) || attendanceOrder < 1) throw new HttpError(400, "考勤排列序号必须是正整数");
   const defaultAssignmentExpected = requiredBoolean(body, "defaultAssignmentExpected");
   const examPreparation = requiredBoolean(body, "examPreparation");
+  const inCompletionLedger = body.inCompletionLedger === undefined ? false : requiredBoolean(body, "inCompletionLedger");
+  const ledgerBlankFrom = dateOnly(body.ledgerBlankFrom);
+  if (ledgerBlankFrom && !inCompletionLedger) throw new HttpError(400, "只有进入完成率台账的学生才能设置台账空值起始日期");
   const reason = body.nonSubmissionReason;
   if (reason !== null && reason !== "exam_preparation" && reason !== "long_term_leave" && reason !== "other") throw new HttpError(400, "免交原因格式无效");
   if (!defaultAssignmentExpected && !reason) throw new HttpError(400, "默认不应交时必须填写免交原因");
@@ -52,5 +67,7 @@ export function readStudentInput(body: Record<string, unknown>): StudentInput {
     examPreparation: reason === "exam_preparation" || examPreparation,
     nonSubmissionReason: reason,
     attendanceOrder,
+    inCompletionLedger,
+    ledgerBlankFrom,
   };
 }

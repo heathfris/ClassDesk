@@ -24,9 +24,10 @@ INSERT OR IGNORE INTO accounts (
 
 INSERT OR IGNORE INTO students (
   id, account_id, gender, group_number, is_group_leader,
-  default_assignment_expected, exam_preparation, attendance_order
+  default_assignment_expected, exam_preparation, attendance_order,
+  in_completion_ledger, ledger_blank_from
 ) VALUES (
-  'student-local-001', 'account-student-local', 'unspecified', 1, 0, 1, 0, 1
+  'student-local-001', 'account-student-local', 'unspecified', 1, 0, 1, 0, 1, 1, NULL
 );
 
 INSERT OR IGNORE INTO assignments (
@@ -56,12 +57,13 @@ INSERT OR IGNORE INTO accounts (
 
 INSERT OR IGNORE INTO students (
   id, account_id, gender, group_number, is_group_leader,
-  default_assignment_expected, exam_preparation, attendance_order
+  default_assignment_expected, exam_preparation, attendance_order,
+  in_completion_ledger, ledger_blank_from
 ) VALUES
-  ('student-local-002', 'account-student-local-002', 'unspecified', 1, 0, 1, 0, 2),
-  ('student-local-003', 'account-student-local-003', 'unspecified', 1, 0, 1, 0, 3),
-  ('student-local-004', 'account-student-local-004', 'unspecified', 1, 0, 1, 0, 4),
-  ('student-local-005', 'account-student-local-005', 'unspecified', 1, 0, 1, 0, 5);
+  ('student-local-002', 'account-student-local-002', 'unspecified', 1, 0, 1, 0, 2, 1, NULL),
+  ('student-local-003', 'account-student-local-003', 'unspecified', 1, 0, 1, 0, 3, 1, NULL),
+  ('student-local-004', 'account-student-local-004', 'unspecified', 1, 0, 1, 0, 4, 1, NULL),
+  ('student-local-005', 'account-student-local-005', 'unspecified', 1, 0, 1, 0, 5, 1, NULL);
 
 INSERT OR IGNORE INTO assignment_targets (
   assignment_id, student_id, student_name_snapshot, group_number_snapshot

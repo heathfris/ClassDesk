@@ -16,6 +16,8 @@ interface StudentRow {
   exam_preparation: number;
   non_submission_reason: "exam_preparation" | "long_term_leave" | "other" | null;
   attendance_order: number;
+  in_completion_ledger: number;
+  ledger_blank_from: string | null;
   is_active: number;
 }
 
@@ -31,9 +33,17 @@ function studentJson(row: StudentRow) {
     examPreparation: row.exam_preparation === 1,
     nonSubmissionReason: row.non_submission_reason,
     attendanceOrder: row.attendance_order,
+    inCompletionLedger: row.in_completion_ledger === 1,
+    ledgerBlankFrom: row.ledger_blank_from,
     isActive: row.is_active === 1,
   };
 }
+
+const STUDENT_COLUMNS = `students.id, students.account_id, accounts.display_name, accounts.student_number,
+            students.gender, students.group_number, students.is_group_leader,
+            students.default_assignment_expected, students.exam_preparation,
+            students.non_submission_reason, students.attendance_order,
+            students.in_completion_ledger, students.ledger_blank_from, accounts.is_active`;
 
 async function managerFor(db: D1Database, request: Request): Promise<CurrentAccount> {
   const account = await getCurrentAccount(db, request);
@@ -44,10 +54,7 @@ async function managerFor(db: D1Database, request: Request): Promise<CurrentAcco
 
 async function findStudent(db: D1Database, id: string): Promise<StudentRow> {
   const row = await db.prepare(
-    `SELECT students.id, students.account_id, accounts.display_name, accounts.student_number,
-            students.gender, students.group_number, students.is_group_leader,
-            students.default_assignment_expected, students.exam_preparation,
-            students.non_submission_reason, students.attendance_order, accounts.is_active
+    `SELECT ${STUDENT_COLUMNS}
      FROM students JOIN accounts ON accounts.id = students.account_id
      WHERE students.id = ?1 AND accounts.role = 'student'`,
   ).bind(id).first<StudentRow>();
@@ -68,10 +75,7 @@ async function ensureUnique(db: D1Database, input: StudentInput, accountId?: str
 
 async function listStudents(db: D1Database): Promise<Response> {
   const { results } = await db.prepare(
-    `SELECT students.id, students.account_id, accounts.display_name, accounts.student_number,
-            students.gender, students.group_number, students.is_group_leader,
-            students.default_assignment_expected, students.exam_preparation,
-            students.non_submission_reason, students.attendance_order, accounts.is_active
+    `SELECT ${STUDENT_COLUMNS}
      FROM students JOIN accounts ON accounts.id = students.account_id
      WHERE accounts.role = 'student'
      ORDER BY students.attendance_order`,
@@ -93,9 +97,10 @@ async function createStudent(db: D1Database, account: CurrentAccount, input: Stu
     db.prepare(
       `INSERT INTO students (
          id, account_id, gender, group_number, is_group_leader, default_assignment_expected,
-         exam_preparation, non_submission_reason, attendance_order, created_at, updated_at
-       ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?10)`,
-    ).bind(studentId, accountId, input.gender, Number(input.groupNumber), Number(input.isGroupLeader), Number(input.defaultAssignmentExpected), Number(input.examPreparation), input.nonSubmissionReason, input.attendanceOrder, now),
+         exam_preparation, non_submission_reason, attendance_order, in_completion_ledger,
+         ledger_blank_from, created_at, updated_at
+       ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?12)`,
+    ).bind(studentId, accountId, input.gender, Number(input.groupNumber), Number(input.isGroupLeader), Number(input.defaultAssignmentExpected), Number(input.examPreparation), input.nonSubmissionReason, input.attendanceOrder, Number(input.inCompletionLedger), input.ledgerBlankFrom, now),
     auditStatement(db, { actorId: account.id, action: "student.create", targetType: "student", targetId: studentId, result: "success", after: { id: studentId, ...input } }),
   ]);
   return Response.json({ student: { id: studentId, ...input, isActive: true } }, { status: 201 });
@@ -113,8 +118,9 @@ async function updateStudent(db: D1Database, account: CurrentAccount, id: string
     db.prepare(
       `UPDATE students SET gender = ?1, group_number = ?2, is_group_leader = ?3,
               default_assignment_expected = ?4, exam_preparation = ?5, non_submission_reason = ?6,
-              attendance_order = ?7, updated_at = ?8 WHERE id = ?9`,
-    ).bind(input.gender, input.groupNumber, Number(input.isGroupLeader), Number(input.defaultAssignmentExpected), Number(input.examPreparation), input.nonSubmissionReason, input.attendanceOrder, now, existing.id),
+              attendance_order = ?7, in_completion_ledger = ?8, ledger_blank_from = ?9,
+              updated_at = ?10 WHERE id = ?11`,
+    ).bind(input.gender, input.groupNumber, Number(input.isGroupLeader), Number(input.defaultAssignmentExpected), Number(input.examPreparation), input.nonSubmissionReason, input.attendanceOrder, Number(input.inCompletionLedger), input.ledgerBlankFrom, now, existing.id),
     ...(changedNumber ? [db.prepare("UPDATE sessions SET revoked_at = ?1 WHERE account_id = ?2 AND revoked_at IS NULL").bind(now, existing.account_id)] : []),
     auditStatement(db, { actorId: account.id, action: "student.edit", targetType: "student", targetId: id, result: "success", before: studentJson(existing), after: { id, ...input } }),
   ]);

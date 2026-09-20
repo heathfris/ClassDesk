@@ -3,6 +3,7 @@ import { cleanupExpiredAssignments, handleAssignmentRoute } from "./assignments/
 import { handleStudentRoute } from "./students/routes";
 import { cleanupExpiredSubmissions, handleSubmissionRoute } from "./submissions/routes";
 import { handleAttendanceRoute } from "./attendance/routes";
+import { handleLedgerRoute, materializeCompletionLedger } from "./ledger/routes";
 
 export async function handleRequest(
   request: Request,
@@ -27,6 +28,10 @@ export async function handleRequest(
     if (attendanceResponse) {
       return attendanceResponse;
     }
+    const ledgerResponse = await handleLedgerRoute(request, env);
+    if (ledgerResponse) {
+      return ledgerResponse;
+    }
     const submissionResponse = await handleSubmissionRoute(request, env);
     if (submissionResponse) {
       return submissionResponse;
@@ -50,6 +55,9 @@ export default {
     }));
     ctx.waitUntil(cleanupExpiredSubmissions(env).catch((error) => {
       console.error("submission cleanup failed", error);
+    }));
+    ctx.waitUntil(materializeCompletionLedger(env.DB).catch((error) => {
+      console.error("completion ledger materialization failed", error);
     }));
   },
 } satisfies ExportedHandler<Env>;

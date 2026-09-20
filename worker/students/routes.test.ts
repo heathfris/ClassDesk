@@ -24,7 +24,8 @@ function database(role: "owner" | "teacher" | "student" | null, rows: Array<Reco
           if (sql.includes("WHERE students.id")) return Promise.resolve({
             id: "student-1", account_id: "student-account", display_name: "学生甲", student_number: "20230001",
             gender: "female", group_number: 1, is_group_leader: 0, default_assignment_expected: 1,
-            exam_preparation: 0, non_submission_reason: null, attendance_order: 1, is_active: 1,
+            exam_preparation: 0, non_submission_reason: null, attendance_order: 1,
+            in_completion_ledger: 1, ledger_blank_from: null, is_active: 1,
           });
           return Promise.resolve(null);
         },
@@ -41,6 +42,7 @@ const input = {
   name: "学生乙", studentNumber: "20230002", gender: "female", groupNumber: 2,
   isGroupLeader: false, defaultAssignmentExpected: false, examPreparation: false,
   nonSubmissionReason: "long_term_leave", attendanceOrder: 2,
+  inCompletionLedger: false, ledgerBlankFrom: null,
 };
 
 describe("student management routes", () => {
@@ -84,5 +86,26 @@ describe("student management routes", () => {
     expect(response?.status).toBe(200);
     expect(statements.some(({ sql }) => sql.includes("UPDATE accounts SET identifier"))).toBe(true);
     expect(statements.some(({ sql }) => sql.includes("UPDATE sessions SET revoked_at"))).toBe(true);
+  });
+
+  it("stores the completion-ledger membership and blank date", async () => {
+    const { db, statements } = database("owner");
+    const response = await handleStudentRoute(new Request("https://classdesk.test/api/students/student-1", {
+      method: "PUT", headers: { Origin: "https://classdesk.test", Cookie: "classdesk_session=owner", "Content-Type": "application/json" },
+      body: JSON.stringify({ ...input, defaultAssignmentExpected: true, nonSubmissionReason: null, inCompletionLedger: true, ledgerBlankFrom: "2026-09-15" }),
+    }), { DB: db } as Env);
+    expect(response?.status).toBe(200);
+    const update = statements.find(({ sql }) => sql.includes("in_completion_ledger = ?8"));
+    expect(update?.args).toContain("2026-09-15");
+    expect(update?.args).toContain(1);
+  });
+
+  it("rejects a blank date for a student outside the ledger", async () => {
+    const { db } = database("owner");
+    const response = await handleStudentRoute(new Request("https://classdesk.test/api/students/student-1", {
+      method: "PUT", headers: { Origin: "https://classdesk.test", Cookie: "classdesk_session=owner", "Content-Type": "application/json" },
+      body: JSON.stringify({ ...input, defaultAssignmentExpected: true, nonSubmissionReason: null, inCompletionLedger: false, ledgerBlankFrom: "2026-09-15" }),
+    }), { DB: db } as Env);
+    expect(response?.status).toBe(400);
   });
 });

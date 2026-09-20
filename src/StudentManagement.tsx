@@ -14,6 +14,8 @@ type Student = {
   examPreparation: boolean;
   nonSubmissionReason: Reason;
   attendanceOrder: number;
+  inCompletionLedger: boolean;
+  ledgerBlankFrom: string | null;
   isActive: boolean;
 };
 
@@ -22,6 +24,7 @@ type StudentForm = Omit<Student, "id" | "isActive">;
 const emptyForm: StudentForm = {
   name: "", studentNumber: "", gender: "unspecified", groupNumber: 1, isGroupLeader: false,
   defaultAssignmentExpected: true, examPreparation: false, nonSubmissionReason: null, attendanceOrder: 1,
+  inCompletionLedger: false, ledgerBlankFrom: null,
 };
 
 const reasonLabels: Record<Exclude<Reason, null>, string> = {
@@ -121,6 +124,13 @@ export default function StudentManagement() {
           <label className="student-check"><input type="checkbox" checked={form.isGroupLeader} onChange={(event) => update("isGroupLeader", event.target.checked)} />组长</label>
           <label className="student-check"><input type="checkbox" checked={form.examPreparation} onChange={(event) => update("examPreparation", event.target.checked)} />考公考研</label>
         </div>
+        <div className="form-row">
+          <label className="student-check"><input type="checkbox" aria-label="进入完成率台账" checked={form.inCompletionLedger} onChange={(event) => {
+            const value = event.target.checked;
+            setForm((current) => ({ ...current, inCompletionLedger: value, ledgerBlankFrom: value ? current.ledgerBlankFrom : null }));
+          }} />进入完成率台账</label>
+          <label>台账空值起始日期<input aria-label="台账空值起始日期" type="date" disabled={!form.inCompletionLedger} value={form.ledgerBlankFrom ?? ""} onChange={(event) => update("ledgerBlankFrom", event.target.value || null)} /></label>
+        </div>
         {error && <p className="error" role="alert">{error}</p>}
         {message && <p className="success" role="status">{message}</p>}
         <div className="form-actions">
@@ -136,8 +146,8 @@ export default function StudentManagement() {
         <label>账号状态<select value={status} onChange={(event) => setStatus(event.target.value)}><option value="all">全部</option><option value="active">启用</option><option value="inactive">停用</option></select></label>
         <label>应交状态<select value={expected} onChange={(event) => setExpected(event.target.value)}><option value="all">全部</option><option value="yes">应交</option><option value="no">不应交</option></select></label>
       </div>
-      <table><thead><tr><th>姓名</th><th>学号</th><th>组别</th><th>应交</th><th>原因</th><th>账号</th><th>操作</th></tr></thead><tbody>{visible.map((student) => <tr key={student.id}>
-        <td>{student.name}{student.isGroupLeader && <small> 组长</small>}</td><td>{student.studentNumber}</td><td>{student.groupNumber}组</td><td>{student.defaultAssignmentExpected ? "应交" : "不应交"}</td><td>{student.nonSubmissionReason ? reasonLabels[student.nonSubmissionReason] : "—"}</td><td>{student.isActive ? "启用" : "停用"}</td>
+      <table><thead><tr><th>姓名</th><th>学号</th><th>组别</th><th>应交</th><th>原因</th><th>台账</th><th>账号</th><th>操作</th></tr></thead><tbody>{visible.map((student) => <tr key={student.id}>
+        <td>{student.name}{student.isGroupLeader && <small> 组长</small>}</td><td>{student.studentNumber}</td><td>{student.groupNumber}组</td><td>{student.defaultAssignmentExpected ? "应交" : "不应交"}</td><td>{student.nonSubmissionReason ? reasonLabels[student.nonSubmissionReason] : "—"}</td><td>{student.inCompletionLedger ? (student.ledgerBlankFrom ? `空值自 ${student.ledgerBlankFrom}` : "在表") : "—"}</td><td>{student.isActive ? "启用" : "停用"}</td>
         <td className="student-actions"><button type="button" onClick={() => { setEditingId(student.id); setForm(formFor(student)); }}>编辑</button><button type="button" onClick={() => void action(student, "reset-password")}>重置密码</button><button type="button" onClick={() => void action(student, student.isActive ? "disable" : "enable")}>{student.isActive ? "停用" : "启用"}</button></td>
       </tr>)}</tbody></table>
     </section>
