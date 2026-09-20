@@ -4,6 +4,7 @@
 
 - 当前功能基线：`origin/main@d22458c`，版本 `v0.1.2`，已合并今日考勤场次与点名及 Issue #11 的`测试`任务类型。
 - Issue #11 已同步到本地与远端 `main`；测试预览已验证。
+- 2026-09-20 新增完成率台账：迁移 `0011_completion_ledger.sql` 已应用到生产与测试 D1；生产 Worker 部署为版本 `f9361cc0`；模板历史 9月7–9月18 已导入为 `source='import'` 块，之后由 Cron 自动物化过期任务。
 - Issue #12：远端 D1 已于 `2026-09-18 08:03:37` UTC 应用 `0009_assignment_test_kind.sql`；修复提交已推送至 `codex/issue-12-remote-d1-migration` 并开 PR #13。远端迁移、结构对账和 Preview 功能验收均已完成，合并后远端仓库与 D1 状态一致。
 - 预览地址暴露面已于 2026-09-20 处置完毕：`wrangler.jsonc` 增加并提交 `"preview_urls": false`（test 分支 `3defc67`），生产重新部署为版本 `1ca01db3`；抽样历史预览地址返回 Cloudflare 空页（失效），`classdesk.date` 与 workers.dev 回退入口均正常。
 - 2026-09-20 起新增隔离测试环境（用户授权）：独立 Worker `classdesk-test` + 独立 D1 `classdesk-test`（`aad4d9ff-2129-4ed8-a7b2-876b75cff7ea`）+ 独立 R2 桶 `classdesk-test-submissions`，入口 `https://test.classdesk.date`，与生产零共享；详见 `docs/superpowers/plans/2026-09-20-test-environment.md`。
@@ -25,6 +26,7 @@
 - 截止任务进入回收站，按 48 小时保留规则执行清理路径。
 - “今日考勤”入口、上午/下午考勤场次、到课/未到/请假状态、完成点名和批量保存已实现；状态变更写入现有审计事件。
 - `2026-09-14` 起考公考研学生不生成新的考勤记录，历史考勤保持不变；当前实现以学生 `exam_preparation` 属性判断。
+- 完成率台账：`练习`/`作业`任务截止后按布置日期自动写入日期块并给已交学生打勾；`测试`与未过期任务不计入。管理员可在网页查看并在浏览器导出与 `23 数媒春-学术指标作业完成率.xlsx` 同版式的 Excel（`总计`/`完成率`仅保留表头）。学生新增 `in_completion_ledger`（是否入表）与 `ledger_blank_from`（该日及之后记为空值）两个字段。
 
 ## 远端 D1 迁移与核对证据（2026-09-18）
 
@@ -47,9 +49,18 @@
 - 两项凭证配置已于 2026-09-20 补齐：用户在 Dashboard 创建令牌后写入 GitHub Secrets（`CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID`）与测试 Worker secrets（`R2_ACCOUNT_ID`、`R2_ACCESS_KEY_ID`、`R2_SECRET_ACCESS_KEY`）。CI 手动触发全绿（run 35487112034，29s）。端到端验证通过：班长建`练习`任务并发布 → 合成学生预签名上传 → R2 对象取回解压内容一致 → `complete` 返回提交记录。桌面明文凭证文件已于 2026-09-20 删除并核验不存在。
 - 本地 `test` 分支已推送 `origin/test`（`5b542ff`）；远端旧 test 历史以 `-s ours` 合并保留、未强推。
 
+## 2026-09-20 完成率台账
+
+- 迁移 `0011_completion_ledger.sql`：新增 `app_settings`、`completion_ledger_blocks`、`completion_ledger_marks`，并为 `students` 增加 `in_completion_ledger`、`ledger_blank_from`。
+- 生产 D1 与 `classdesk-test` 均已应用 `0011`；生产 Worker 部署为版本 `f9361cc0`；生产首页与 `/api/health` 返回 200，未登录访问 `/api/completion-ledger` 返回 401。
+- 历史导入：模板 `23 数媒春-学术指标作业完成率.xlsx` 的 9月7–9月18 已导入为 10 个 `source='import'` 块、331 条标记（练习 161 + 作业 164 `submitted`、6 条 `null`），25 人 `in_completion_ledger=1`，1 人 `ledger_blank_from=2026-09-15`。导入前后 `students` 46、`submissions` 65、`assignments` 12 未变。
+- 脏数据修复：生产存在一条 `assigned_on=2026-09-20` 但 `due_at=2026-09-18` 的历史异常任务，曾生成 `2026-09-20` 的 `auto` 块。现按“布置日期不得晚于截止日期（北京时间）”过滤，并自愈删除不再匹配的 `auto` 块；`import` 块永不删除。异常块已删除，生产现存 10 个块全部为 `import`。
+- 导入脚本 `dev/import-completion-ledger.mjs` 只接受本地模板路径，输出 SQL 到临时目录，不把真实姓名与模板写进仓库。
+- 验证：全量测试 155 项通过；`tsc -b`、生产构建、`git diff --check` 均通过。
+
 ## 仍未完成或未完成验收
 
-- 正式跨日期请假记录、完成率台账和两类 Excel 尚未实现完整业务闭环；本次“请假”仅是单个考勤场次状态。
+- 正式跨日期请假记录和两类 Excel 尚未实现完整业务闭环；本次“请假”仅是单个考勤场次状态。完成率台账已实现（见上节），但完成率 Excel 的列顺序按 `attendance_order` 排列，与模板原始列序不同，需人工验收。
 - 审计日志已有部分写入路径，但班长查看/导出界面尚未完成全量验收。
 - 正式库 36 名学生、教师和班长账号的初始化状态，需要在用户授权下通过真实数据和真实浏览器复核，不能仅凭代码或旧交接材料确认。
 - Cloudflare Preview 已通过 PR 验证；正式 Worker、Cron、D1 清理队列和 R2 实物对象仍未完成独立云端验收，不据此声称 V1 正式完成。
@@ -71,7 +82,7 @@
 1. ~~合并 PR #13~~（已合并，`0f2c024`）；~~关闭预览地址暴露面~~（2026-09-20 已完成，见上文测试环境一节）。
 2. 对“今日考勤”完成脱敏真实浏览器验收；原始模板位于 `E:\work_short\考勤`，不得直接修改。
 3. 在只读边界内核对 Cloudflare Worker 版本、Cron、D1 清理队列和 R2 对象；发现冲突就停止云端写操作。
-4. 补齐正式跨日期请假、完成率台账和 Excel，严格按 `docs/requirements.md` 与模板验收。
+4. 补齐正式跨日期请假与每周考勤 Excel；完成率台账已落地，按 `docs/requirements.md` 与模板完成人工验收。
 5. 使用脱敏测试数据完成分角色浏览器验收，再由用户决定是否进行真实数据初始化、部署或发布。
 6. 继续使用 `test` 分支和合成数据做功能验收；不得把测试网址当作生产环境，也不得向测试环境导入真实学生资料。
 
