@@ -8,6 +8,7 @@ function database(
   role: "owner" | "teacher" | "student" | null,
   students: Array<Record<string, unknown>> = [],
   sessionExists = true,
+  records: Array<Record<string, unknown>> = [],
 ) {
   const statements: Statement[] = [];
   const account = role ? {
@@ -32,7 +33,7 @@ function database(
         },
         all() {
           if (sql.includes("FROM students")) return Promise.resolve({ results: students });
-          if (sql.includes("FROM attendance_records")) return Promise.resolve({ results: [] });
+          if (sql.includes("FROM attendance_records")) return Promise.resolve({ results: records });
           return Promise.resolve({ results: [] });
         },
         run() { return Promise.resolve({ success: true }); },
@@ -95,7 +96,9 @@ describe("attendance routes", () => {
   });
 
   it("saves a batch of statuses and completion with an audit event", async () => {
-    const { db, statements } = database("owner", studentRows);
+    const { db, statements } = database("owner", studentRows, true, [
+      { student_id: "student-1", status: "present" },
+    ]);
     const response = await handleAttendanceRoute(
       new Request("https://classdesk.test/api/attendance/attendance-session-1", {
         method: "PUT",
@@ -111,5 +114,19 @@ describe("attendance routes", () => {
     expect(statements.some(({ sql }) => sql.includes("INSERT INTO audit_events"))).toBe(true);
     expect(statements.some(({ sql }) => sql.includes("UPDATE attendance_sessions"))).toBe(true);
     expect(statements.some(({ sql }) => sql.includes("UPDATE attendance_records"))).toBe(true);
+  });
+
+  it("inserts a missing record instead of silently updating zero rows", async () => {
+    const { db, statements } = database("owner", studentRows);
+    const response = await handleAttendanceRoute(
+      new Request("https://classdesk.test/api/attendance/attendance-session-1", {
+        method: "PUT",
+        headers: { Origin: "https://classdesk.test", Cookie: "classdesk_session=owner", "Content-Type": "application/json" },
+        body: JSON.stringify({ records: [{ studentId: "student-1", status: "leave" }] }),
+      }),
+      { DB: db } as Env,
+    );
+    expect(response?.status).toBe(200);
+    expect(statements.some(({ sql }) => sql.includes("INSERT INTO attendance_records"))).toBe(true);
   });
 });

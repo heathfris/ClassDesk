@@ -171,10 +171,17 @@ async function updateAttendance(db: D1Database, account: CurrentAccount, session
     if (!student || isAttendanceExcluded({ examPreparation: student.exam_preparation === 1 }, session.attendance_date)) continue;
     const status = parseAttendanceStatus(input.status);
     if (currentByStudent.get(studentId)?.status === status) continue;
-    statements.push(db.prepare(
-      `UPDATE attendance_records SET status = ?1, marked_by = ?2, marked_at = ?3
-       WHERE session_id = ?4 AND student_id = ?5`,
-    ).bind(status, account.id, now, sessionId, studentId));
+    if (currentByStudent.has(studentId)) {
+      statements.push(db.prepare(
+        `UPDATE attendance_records SET status = ?1, marked_by = ?2, marked_at = ?3
+         WHERE session_id = ?4 AND student_id = ?5`,
+      ).bind(status, account.id, now, sessionId, studentId));
+    } else {
+      statements.push(db.prepare(
+        `INSERT INTO attendance_records (session_id, student_id, status, marked_by, marked_at)
+         VALUES (?1, ?2, ?3, ?4, ?5)`,
+      ).bind(sessionId, studentId, status, account.id, now));
+    }
     statements.push(auditStatement(db, {
       actorId: account.id,
       action: "attendance.record.update",

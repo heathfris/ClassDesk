@@ -108,7 +108,7 @@ function ChangePassword({ onClose }: { onClose: () => void }) {
       <form onSubmit={submit}>
         <h2 id="change-password-title">修改密码</h2>
         <label>当前密码<input name="currentPassword" type="password" autoComplete="current-password" required /></label>
-        <label>新密码（至少 4 位）<input name="newPassword" type="password" autoComplete="new-password" minLength={4} required /></label>
+        <label>新密码（至少 8 位）<input name="newPassword" type="password" autoComplete="new-password" minLength={8} required /></label>
         {error && <p className="error" role="alert">{error}</p>}
         {message && <p className="success" role="status">{message}</p>}
         <div className="form-actions">

@@ -1,7 +1,10 @@
 import { cloudflare } from "@cloudflare/vite-plugin";
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vite";
+import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   plugins: [react(), cloudflare()],
+  test: {
+    exclude: ["**/node_modules/**", ".worktrees/**"],
+  },
 });
