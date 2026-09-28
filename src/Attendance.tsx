@@ -207,6 +207,23 @@ export default function Attendance() {
     }
   }
 
+  async function deleteSession() {
+    if (!session || saving) return;
+    if (!window.confirm(`确定删除 ${session.date} ${session.period === "morning" ? "上午" : "下午"}的考勤吗？本场全部签到、点名和请假状态将一并删除，无法恢复。`)) return;
+    setSaving(true);
+    setError("");
+    setMessage("");
+    try {
+      await requestJson(`/api/attendance/${session.id}`, { method: "DELETE" });
+      await load();
+      setMessage("本次考勤及关联记录已删除");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "考勤删除失败，请重试");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   function selectCenter(value: MapCenter, label: string) {
     setCenterLatitude(value.latitude.toFixed(6));
     setCenterLongitude(value.longitude.toFixed(6));
@@ -261,6 +278,7 @@ export default function Attendance() {
           {session.mode === "geolocation" && <p className="muted">定位未成功的同学可在此人工核对。</p>}
         </div>
         <div className="attendance-actions">
+          <button className="secondary danger" type="button" disabled={saving} onClick={() => void deleteSession()}>删除本次考勤</button>
           {session.mode === "manual" && session.status === "open" && <button className="secondary" type="button" disabled={saving} onClick={() => setCreatingMode("geolocation")}>将本场切换为定位签到</button>}
           <button className="secondary" type="button" disabled={saving} onClick={() => void save(false)}>保存点名</button><button className="primary" type="button" disabled={saving} onClick={() => void save(true)}>完成点名</button>
         </div>

@@ -27,6 +27,30 @@ function session(mode: "manual" | "geolocation" = "manual") {
 }
 
 describe("Attendance", () => {
+  it("deletes the current session only after confirmation and returns to creation", async () => {
+    let deleted = false;
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === "DELETE") {
+        deleted = true;
+        return Response.json({ ok: true });
+      }
+      return deleted
+        ? Response.json({ error: "该考勤场次尚未创建" }, { status: 404 })
+        : Response.json({ session: session(), students: [] });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<Attendance />);
+    fireEvent.click(await screen.findByRole("button", { name: "删除本次考勤" }));
+    expect(fetchMock.mock.calls.some(([, init]) => init?.method === "DELETE")).toBe(false);
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining("2026-09-18 上午"));
+    confirm.mockReturnValue(true);
+    fireEvent.click(screen.getByRole("button", { name: "删除本次考勤" }));
+    expect(await screen.findByRole("button", { name: "创建手动点名" })).not.toBeNull();
+    expect(fetchMock.mock.calls.find(([, init]) => init?.method === "DELETE")?.[0]).toBe("/api/attendance/attendance-session-1");
+    expect(await screen.findByText("本次考勤及关联记录已删除")).not.toBeNull();
+  });
+
   it("does not create a missing session until the manager chooses a mode", async () => {
     let created = false;
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {

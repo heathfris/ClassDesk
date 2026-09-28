@@ -78,6 +78,42 @@ const studentRows = [
 ];
 
 describe("attendance routes", () => {
+  it.each(["owner", "teacher"] as const)("allows %s to delete one session and audit the deletion", async (role) => {
+    const fixture = database(role);
+    const batch = vi.spyOn(fixture.db, "batch");
+    const response = await handleAttendanceRoute(new Request("https://classdesk.test/api/attendance/attendance-session-1", {
+      method: "DELETE", headers: { Origin: "https://classdesk.test", Cookie: "classdesk_session=test" },
+    }), { DB: fixture.db } as Env);
+    expect(response?.status).toBe(200);
+    expect(await response?.json()).toEqual({ ok: true });
+    const deletion = fixture.statements.find((statement) => statement.sql.includes("DELETE FROM attendance_sessions"));
+    expect(deletion?.sql).toContain("WHERE id = ?1");
+    expect(deletion?.args).toEqual(["attendance-session-1"]);
+    const audit = fixture.statements.find((statement) => statement.sql.includes("INSERT INTO audit_events"));
+    expect(audit?.args).toContain("attendance.session.delete");
+    expect(audit?.args).toContain("attendance-session-1");
+    expect(batch).toHaveBeenCalledWith([deletion, audit]);
+  });
+
+  it.each([null, "student"] as const)("rejects attendance deletion for role %s", async (role) => {
+    const fixture = database(role);
+    const response = await handleAttendanceRoute(new Request("https://classdesk.test/api/attendance/attendance-session-1", {
+      method: "DELETE", headers: { Origin: "https://classdesk.test", Cookie: "classdesk_session=test" },
+    }), { DB: fixture.db } as Env);
+    expect(response?.status).toBe(role ? 403 : 401);
+    expect(fixture.statements.some((statement) => statement.sql.includes("DELETE FROM attendance_sessions"))).toBe(false);
+  });
+
+  it("rejects cross-origin deletion and returns 404 for a missing session", async () => {
+    const fixture = database("owner", [], false);
+    const request = (origin: string) => new Request("https://classdesk.test/api/attendance/missing", {
+      method: "DELETE", headers: { Origin: origin, Cookie: "classdesk_session=test" },
+    });
+    expect((await handleAttendanceRoute(request("https://other.test"), { DB: fixture.db } as Env))?.status).toBe(403);
+    expect((await handleAttendanceRoute(request("https://classdesk.test"), { DB: fixture.db } as Env))?.status).toBe(404);
+    expect(fixture.statements.some((statement) => statement.sql.includes("DELETE FROM attendance_sessions"))).toBe(false);
+  });
+
   it("returns the public map key and same-origin proxy URL to managers only", async () => {
     const manager = database("owner");
     const response = await handleAttendanceRoute(

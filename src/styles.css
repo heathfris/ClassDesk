@@ -207,6 +207,7 @@ legend span { margin-left: 8px; color: #69758a; font-size: 12px; }
 .assignment-tabs button { border: 0; border-bottom: 2px solid transparent; padding: 12px 2px; color: #708096; background: transparent; }
 .assignment-tabs button[aria-selected="true"] { border-color: #2f668f; color: #163d63; font-weight: 700; }
 .task-actions .danger { border-color: #e0c3c3; color: #9b3f3f; }
+.attendance-actions .danger { border-color: #e0c3c3; color: #9b3f3f; }
 .empty { color: #8792a4; }
 .student-tasks { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(300px, .75fr); gap: 20px; margin-top: 28px; }
 .student-tasks section { min-height: 390px; border: 1px solid #d5dee7; border-radius: 12px; padding: 28px; box-shadow: 0 16px 44px #2338500a; }

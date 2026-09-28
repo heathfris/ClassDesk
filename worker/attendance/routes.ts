@@ -452,6 +452,26 @@ async function updateAttendance(db: D1Database, account: CurrentAccount, session
   return Response.json({ ok: true });
 }
 
+async function deleteAttendance(db: D1Database, account: CurrentAccount, sessionId: string): Promise<Response> {
+  const session = await db.prepare(
+    "SELECT id, attendance_date, period, status, mode FROM attendance_sessions WHERE id = ?1",
+  ).bind(sessionId).first<SessionRow>();
+  if (!session) throw new HttpError(404, "考勤场次不存在");
+  await db.batch([
+    // The attendance_records foreign key cascades deletion within this batch.
+    db.prepare("DELETE FROM attendance_sessions WHERE id = ?1").bind(sessionId),
+    auditStatement(db, {
+      actorId: account.id,
+      action: "attendance.session.delete",
+      targetType: "attendance_session",
+      targetId: sessionId,
+      result: "success",
+      before: { date: session.attendance_date, period: session.period, status: session.status, mode: session.mode },
+    }),
+  ]);
+  return Response.json({ ok: true });
+}
+
 export async function handleAttendanceRoute(request: Request, env: Env): Promise<Response | null> {
   const url = new URL(request.url);
   const isMapConfig = url.pathname === "/api/attendance/map-config";
@@ -510,6 +530,7 @@ export async function handleAttendanceRoute(request: Request, env: Env): Promise
     }
     if (isSessions && request.method === "POST") return await createAttendanceSession(env.DB, account, await readJsonObject(request));
     if (match && request.method === "PUT") return await updateAttendance(env.DB, account, match[1], await readJsonObject(request));
+    if (match && request.method === "DELETE") return await deleteAttendance(env.DB, account, match[1]);
     return Response.json({ error: "考勤地址无效" }, { status: 404 });
   } catch (error) {
     return errorResponse(error);
