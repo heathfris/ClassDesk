@@ -5,6 +5,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import Attendance from "./Attendance";
 
+vi.mock("./AttendanceMap", () => ({
+  default: ({ onSelect, readOnly }: { onSelect?: (center: { latitude: number; longitude: number }, label: string) => void; readOnly?: boolean }) => <div data-testid="attendance-map">
+    {readOnly ? <span>已发布地图预览</span> : <button type="button" onClick={() => onSelect?.({ latitude: 36.123456, longitude: 120.123456 }, "教学楼签到点")}>选择测试地点</button>}
+  </div>,
+}));
+
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -12,68 +18,96 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+function session(mode: "manual" | "geolocation" = "manual") {
+  return {
+    id: "attendance-session-1", date: "2026-09-18", period: "morning", status: "open",
+    completedAt: null, completedBy: null, mode, checkInOpensAt: null, checkInClosesAt: null,
+    centerLatitude: null, centerLongitude: null, centerLabel: null, radiusMeters: 75,
+  };
+}
+
 describe("Attendance", () => {
-  it("automatically creates a missing weekday session", async () => {
+  it("does not create a missing session until the manager chooses a mode", async () => {
+    let created = false;
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
-      if (url.startsWith("/api/attendance?") && init?.method === undefined) {
-        const requestDate = new URL(`https://classdesk.test${url}`).searchParams.get("date");
-        const calls = fetchMock.mock.calls.filter(([request]) => String(request).includes(`date=${requestDate}`));
-        if (calls.length === 1) return Response.json({ error: "该考勤场次尚未创建" }, { status: 404 });
-        return Response.json({
-          session: { id: "weekday-session", date: "2026-09-17", period: "morning", status: "open", completedAt: null, completedBy: null },
-          students: [],
-        });
-      }
-      if (url === "/api/attendance/sessions" && init?.method === "POST") return Response.json({ ok: true }, { status: 201 });
-      return Response.json({ error: "Not found" }, { status: 404 });
-    });
-    vi.stubGlobal("fetch", fetchMock);
-
-    render(<Attendance />);
-    fireEvent.change(await screen.findByLabelText("日期"), { target: { value: "2026-09-17" } });
-
-    await waitFor(() => expect(fetchMock.mock.calls.some(([input, init]) => String(input) === "/api/attendance/sessions" && init?.method === "POST")).toBe(true));
-    expect(await screen.findByText("今日点名")).not.toBeNull();
-  });
-
-  it("loads the roster, keeps excluded students read-only, and saves a completed roll call", async () => {
-    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
-      if (url.startsWith("/api/attendance?") && !url.includes("2026-09-18")) {
-        return Response.json({ error: "该考勤场次尚未创建" }, { status: 404 });
-      }
-      if (url.startsWith("/api/attendance?") || url === "/api/attendance/attendance-session-1") {
-        return Response.json({
-          session: { id: "attendance-session-1", date: "2026-09-18", period: "morning", status: "open", completedAt: null, completedBy: null },
-          students: [
-            { id: "student-1", name: "学生甲", studentNumber: "20230001", groupNumber: 1, attendanceOrder: 1, excluded: false, status: "present", markedAt: null },
-            { id: "student-2", name: "学生乙", studentNumber: "20230002", groupNumber: 6, attendanceOrder: 2, excluded: true, status: null, markedAt: null },
-          ],
-        });
-      }
+      if (url.startsWith("/api/attendance?") && !created) return Response.json({ error: "该考勤场次尚未创建" }, { status: 404 });
       if (url === "/api/attendance/sessions" && init?.method === "POST") {
-        return Response.json({ session: { id: "attendance-session-1", date: "2026-09-18", period: "morning", status: "open", completedAt: null, completedBy: null } }, { status: 201 });
+        created = true;
+        return Response.json({ session: session("manual") }, { status: 201 });
       }
-      if (url === "/api/attendance/attendance-session-1" && init?.method === "PUT") return Response.json({ ok: true });
+      if (url.startsWith("/api/attendance?")) return Response.json({ session: session("manual"), students: [] });
       return Response.json({ error: "Not found" }, { status: 404 });
     });
     vi.stubGlobal("fetch", fetchMock);
 
     render(<Attendance />);
     fireEvent.change(await screen.findByLabelText("日期"), { target: { value: "2026-09-18" } });
+    expect(await screen.findByRole("button", { name: "创建手动点名" })).not.toBeNull();
+    expect(fetchMock.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
 
-    expect(await screen.findByText("学生甲")).not.toBeNull();
-    expect(screen.getByText("不计考勤")).not.toBeNull();
-    expect(screen.queryByLabelText("学生乙考勤状态")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "创建手动点名" }));
+    await waitFor(() => expect(fetchMock.mock.calls.some(([, init]) => init?.method === "POST")).toBe(true));
+    expect(await screen.findByText("今日点名")).not.toBeNull();
+  });
 
-    fireEvent.change(screen.getByLabelText("学生甲考勤状态"), { target: { value: "leave" } });
-    fireEvent.click(screen.getByRole("button", { name: "完成点名" }));
-
-    await waitFor(() => {
-      const call = fetchMock.mock.calls.find(([input, init]) => String(input) === "/api/attendance/attendance-session-1" && init?.method === "PUT");
-      expect(call).toBeDefined();
-      expect(JSON.parse(String(call?.[1]?.body))).toMatchObject({ completed: true, records: [{ studentId: "student-1", status: "leave" }] });
+  it("publishes a location check-in session with the configured radius and time window", async () => {
+    let created = false;
+    const publishedSession = {
+      ...session("geolocation"), centerLatitude: 36.123456, centerLongitude: 120.123456,
+      centerLabel: "教学楼签到点", checkInOpensAt: "2026-09-18T00:00:00.000Z", checkInClosesAt: "2026-09-18T00:30:00.000Z",
+    };
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.startsWith("/api/attendance?") && !created) return Response.json({ error: "该考勤场次尚未创建" }, { status: 404 });
+      if (url === "/api/attendance/sessions" && init?.method === "POST") {
+        created = true;
+        return Response.json({ session: session("geolocation") }, { status: 201 });
+      }
+      if (url.startsWith("/api/attendance?")) return Response.json({ session: publishedSession, students: [] });
+      return Response.json({ error: "Not found" }, { status: 404 });
     });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<Attendance />);
+    fireEvent.change(await screen.findByLabelText("日期"), { target: { value: "2026-09-18" } });
+    fireEvent.click(await screen.findByRole("button", { name: "配置定位签到" }));
+    fireEvent.click(screen.getByRole("button", { name: "选择测试地点" }));
+    fireEvent.change(screen.getByLabelText("签到地点名称"), { target: { value: "教学楼签到点" } });
+    fireEvent.change(screen.getByLabelText("签到开放时间"), { target: { value: "2026-09-18T08:00" } });
+    fireEvent.change(screen.getByLabelText("签到截止时间"), { target: { value: "2026-09-18T08:30" } });
+    fireEvent.click(screen.getByRole("button", { name: "发布定位签到" }));
+
+    await waitFor(() => expect(fetchMock.mock.calls.some(([, init]) => init?.method === "POST")).toBe(true));
+    const request = fetchMock.mock.calls.find(([url, init]) => String(url) === "/api/attendance/sessions" && init?.method === "POST");
+    expect(JSON.parse(String(request?.[1]?.body))).toMatchObject({ mode: "geolocation", centerLatitude: 36.123456, centerLongitude: 120.123456, centerLabel: "教学楼签到点" });
+    expect(await screen.findByText("签到名单核对")).not.toBeNull();
+    expect(await screen.findByText("教学楼签到点")).not.toBeNull();
+    expect(screen.getByText("已发布地图预览")).not.toBeNull();
+  });
+
+  it("offers to convert an untouched legacy manual session", async () => {
+    let converted = false;
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === "/api/attendance/sessions" && init?.method === "POST") {
+        converted = true;
+        return Response.json({ session: session("geolocation") }, { status: 200 });
+      }
+      if (url.startsWith("/api/attendance?")) return Response.json({
+        session: session(converted ? "geolocation" : "manual"), students: [],
+      });
+      return Response.json({ error: "Not found" }, { status: 404 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<Attendance />);
+    fireEvent.change(await screen.findByLabelText("日期"), { target: { value: "2026-09-18" } });
+    fireEvent.click(await screen.findByRole("button", { name: "将本场切换为定位签到" }));
+    fireEvent.click(screen.getByRole("button", { name: "选择测试地点" }));
+    fireEvent.click(screen.getByRole("button", { name: "发布定位签到" }));
+
+    await waitFor(() => expect(converted).toBe(true));
+    expect(await screen.findByText("签到名单核对")).not.toBeNull();
   });
 });

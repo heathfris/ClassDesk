@@ -3,7 +3,7 @@
 - 状态：已确认
 - 确认日期：2026-09-14
 - 业务基线：`docs/requirements.md`
-- 当前主线功能基线：`origin/main@d5679f6`（`v0.1.2`），已包含 Issue #11 的`测试`任务类型、今日考勤场次与点名，以及本次安全与质量修复；`codex/submission-upload@85cd6fc` 为历史提交功能基线。
+- 当前主线功能基线：`origin/main@836a29a`（`v0.1.2`）；本地 `codex/attendance-geolocation` 分支在此基线上增加尚未部署的定位签到；`codex/submission-upload@85cd6fc` 为历史提交功能基线。
 
 ## 1. 最小架构
 
@@ -82,6 +82,12 @@ Cloudflare 当前建议新项目使用 Workers Static Assets。静态页面可�
 - Worker 通过管理员鉴权的读取接口返回场次、36 名学生和当前状态，通过批量写接口保存状态和完成点名。
 - `present`、`absent`、`leave` 是当前场次状态；每次状态变化和完成点名写入现有 `audit_events`。
 - `2026-09-14` 起 `exam_preparation = 1` 的学生不生成新的考勤记录，但保留历史记录；前端以“不计考勤”灰态展示。
+- 手动点名与定位签到共用 `attendance_sessions` 和 `attendance_records`；场次模式区分两种流程，签到模式新增地点名称、发布窗口、中心坐标和固定 75 米半径。管理员地图选点坐标先从高德 GCJ-02 转回 WGS-84，再与浏览器定位坐标比较。
+- 学生通过登录会话识别本人；浏览器坐标仅在请求中用于 Worker 距离计算，不持久化。记录保存来源、服务器签到时间和精度等级；管理员修改仍写现有审计事件。
+- 管理员打开考勤页不得自动创建场次；由管理员明确创建手动点名或发布定位签到任务，避免既有自动点名流程抢占唯一的日期/时段场次。
+- 为兼容升级时旧前端已自动创建的场次，开放且没有 `attendance.record.update` 审计事件的旧手动场次可安全转换为定位签到；有人工修改或已完成的场次不转换。
+- 管理员配置定位签到时加载高德 Web 端 JS API；Key 按网站来源限制，安全码放在 Worker Secret，仅同域 Worker 代理限定的地理编码 API。地图瓦片由浏览器直接向高德请求；学生签到页不加载地图。遵循[高德 JS API 安全密钥说明](https://lbs.amap.com/api/javascript-api-v2/guide/abc/jscode)和[地理编码说明](https://lbs.amap.com/api/javascript-api-v2/guide/services/geocoder)。
+- 地图配置只在管理员打开地图组件时读取一次；显式地点搜索才经过 Worker 代理，不做客户端轮询，不新增 Cloudflare 产品或 Cron。
 - 周末场次不自动创建，由管理员手动创建；本模块不新增 Cron、R2 或其他 Cloudflare 产品。
 
 ## 6. 数据与安全边界
@@ -117,19 +123,21 @@ Cloudflare 当前建议新项目使用 Workers Static Assets。静态页面可�
 
 ## 8. 当前免费额度判断
 
-以下为 2026-09-13 记录的额度快照，上线前必须再次核对：
+以下为 2026-09-28 按 Cloudflare 官方限制页复核的 Workers Free/D1 Free 额度；实际账户余量仍须从 Dashboard 查看：
 
 - Workers Free：每天 100,000 次动态请求、每次 10 ms CPU、128 MB 内存、最多 5 个 Cron Trigger。
 - Workers Static Assets：静态资源请求免费且不限量。
-- D1 Free：每天 5,000,000 行读取、100,000 行写入，合计 5 GB 存储。
+- D1 Free：每天 5,000,000 行读取、100,000 行写入，账户总存储 5 GB。自 2026-09-01 起，超出每日 D1 读取或写入额度后查询会失败，额度于 UTC 午夜重置。
 - R2 Standard Free：每月 10 GB-month、1,000,000 次 Class A、10,000,000 次 Class B，互联网出站免费。
 - Free 账号经 Worker 的请求体上限为 100 MB，因此 100 MiB 作业不穿过 Worker，使用 R2 直传。
+- 定位签到复用上述 Worker + D1；每次学生主动签到才发一个写请求，不轮询。管理员地图配置页按需加载高德 JS API；每次显式地点搜索产生一次同域 Worker 代理请求，地图瓦片不经 Worker。浏览器页面打开时至多读取当前签到任务。
+- 官方限制：[Workers Free](https://developers.cloudflare.com/workers/platform/limits/)；[D1 定价与额度](https://developers.cloudflare.com/d1/platform/pricing/)；[D1 免费额度执行说明](https://developers.cloudflare.com/changelog/post/2026-09-01-d1-free-tier-limit-enforcement/)。
 
 以 36 人、单任务约 200 MB、任务在截止后仅于回收站保留 48 小时的规模估算，正常使用远低于这些免费额度；仍需在 Cloudflare 后台设置用量提醒并观察首周真实数据。
 
 ## 9. 当前状态与剩余阶段
 
-`origin/main@d5679f6`（`v0.1.2`）已包含账号和角色授权、任务/回收站、提交与浏览器 ZIP 导出、学生管理、R2 可重试清理、“今日考勤”场次与点名、`测试`任务类型，以及密码策略、登录限速、文件名安全、会话续期和考勤 upsert 修复。`0009_assignment_test_kind.sql` 已于 2026-09-18 应用到远端 D1 并只读复核通过；生产部署仍需单独授权与验收。
+`origin/main@836a29a`（`v0.1.2`）已包含账号和角色授权、任务/回收站、提交与浏览器 ZIP 导出、学生管理、R2 可重试清理、“今日考勤”场次与点名、`测试`任务类型，以及密码策略、登录限速、文件名安全、会话续期和考勤 upsert 修复。`0009_assignment_test_kind.sql` 已于 2026-09-18 应用到远端 D1 并只读复核通过；生产部署仍需单独授权与验收。
 
 2026-09-20 新增完成率台账：迁移 `0011_completion_ledger.sql` 已在生产与测试 D1 应用，生产 Worker 版本 `f9361cc0`。过期`练习`/`作业`按布置日期物化为日期块，Excel 在管理员浏览器生成（exceljs 懒加载）。
 

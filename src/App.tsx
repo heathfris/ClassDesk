@@ -6,6 +6,7 @@ import Attendance from "./Attendance";
 import CompletionLedger from "./CompletionLedger";
 import GroupSubmissions from "./GroupSubmissions";
 import StudentManagement from "./StudentManagement";
+import StudentAttendance from "./StudentAttendance";
 import SubmissionStatus from "./SubmissionStatus";
 
 type Account = {
@@ -17,7 +18,7 @@ type Account = {
   isGroupLeader?: boolean;
 };
 
-type WorkspaceView = "practice" | "homework" | "test" | "group" | "tasks" | "submissions" | "attendance" | "ledger" | "students";
+type WorkspaceView = "practice" | "homework" | "test" | "studentAttendance" | "group" | "tasks" | "submissions" | "attendance" | "ledger" | "students";
 
 interface NavigationItem {
   id: WorkspaceView | string;
@@ -129,6 +130,7 @@ function Dashboard({ account, onLogout, logoutError }: { account: Account; onLog
     { id: "practice", label: "练习", enabled: true },
     { id: "homework", label: "作业", enabled: true },
     { id: "test", label: "测试", enabled: true },
+    { id: "studentAttendance", label: "考勤签到", enabled: true },
     ...(account.isGroupLeader ? [{ id: "group", label: "本组提交情况", enabled: true }] : []),
   ];
   const adminItems: NavigationItem[] = [
@@ -180,6 +182,7 @@ function Dashboard({ account, onLogout, logoutError }: { account: Account; onLog
           <div hidden={view !== "practice"}><Assignments role="student" kindFilter="练习" /></div>
           <div hidden={view !== "homework"}><Assignments role="student" kindFilter="作业" /></div>
           <div hidden={view !== "test"}><Assignments role="student" kindFilter="测试" /></div>
+          {view === "studentAttendance" && <StudentAttendance />}
           {view === "group" && <GroupSubmissions />}
         </>}
         {isAdmin && view === "tasks" && <Assignments role={account.role} />}

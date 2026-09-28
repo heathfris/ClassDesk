@@ -81,6 +81,7 @@ function mockApi(initialAccount: TestAccount | null, logoutFails = false, assign
           }],
         });
       }
+      if (url.endsWith("/api/attendance/check-in")) return Response.json({ tasks: [] });
       if (url.endsWith("/api/completion-ledger")) {
         return Response.json({
           header: "23 数媒春 班 教员：张老师 班主任： 李老师",
@@ -138,6 +139,19 @@ describe("ClassDesk role-aware shell", () => {
     expect(screen.getByText("提交情况")).not.toBeNull();
     expect(screen.getByText("今日考勤")).not.toBeNull();
     expect(screen.getByText("操作日志")).not.toBeNull();
+  });
+
+  it("shows the self-service attendance entry to students", async () => {
+    mockApi({
+      id: "account-student-local",
+      role: "student",
+      identifier: "20230001",
+      displayName: "本地学生",
+    });
+    render(<App />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "考勤签到" }));
+    expect(await screen.findByText("当前没有开放的签到")).not.toBeNull();
   });
 
   it("enables the administrator's daily attendance workspace", async () => {

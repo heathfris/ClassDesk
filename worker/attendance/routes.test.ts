@@ -1,24 +1,29 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { handleAttendanceRoute } from "./routes";
 
 type Statement = { sql: string; args: unknown[] };
+
+afterEach(() => vi.unstubAllGlobals());
 
 function database(
   role: "owner" | "teacher" | "student" | null,
   students: Array<Record<string, unknown>> = [],
   sessionExists = true,
   records: Array<Record<string, unknown>> = [],
+  sessionOverride: Record<string, unknown> = {},
+  hasManualAttendanceEdits = false,
 ) {
   const statements: Statement[] = [];
   const account = role ? {
     id: `${role}-account`, role, identifier: `${role}@classdesk.test`,
     display_name: role === "teacher" ? "老师" : "班长", session_id: "session-1",
-    group_number: null, is_group_leader: 0,
+    group_number: null, is_group_leader: 0, last_seen_at: new Date().toISOString(),
   } : null;
   const session = sessionExists ? {
     id: "attendance-session-1", attendance_date: "2026-09-18", period: "morning",
-    completed_at: null, completed_by: null,
+    completed_at: null, completed_by: null, status: "open", mode: "manual",
+    ...sessionOverride,
   } : null;
   const db = {
     prepare(sql: string) {
@@ -29,9 +34,13 @@ function database(
         first() {
           if (sql.includes("FROM sessions")) return Promise.resolve(account);
           if (sql.includes("FROM attendance_sessions")) return Promise.resolve(session);
+          if (sql.includes("FROM audit_events")) return Promise.resolve(hasManualAttendanceEdits ? { id: "manual-edit" } : null);
+          if (sql.includes("FROM students") && sql.includes("accounts.id")) return Promise.resolve(students[0] ?? null);
+          if (sql.includes("FROM attendance_records")) return Promise.resolve(records[0] ?? null);
           return Promise.resolve(null);
         },
         all() {
+          if (sql.includes("FROM attendance_sessions")) return Promise.resolve({ results: session ? [session] : [] });
           if (sql.includes("FROM students")) return Promise.resolve({ results: students });
           if (sql.includes("FROM attendance_records")) return Promise.resolve({ results: records });
           return Promise.resolve({ results: [] });
@@ -41,7 +50,16 @@ function database(
       statements.push(statement);
       return statement;
     },
-    batch(_batchStatements: Array<unknown>) {
+    batch(batchStatements: Array<unknown>) {
+      for (const value of batchStatements) {
+        const statement = value as Statement;
+        if (statement.sql.includes("INSERT INTO attendance_records") && statement.sql.includes("'geolocation'")) {
+          records[0] = {
+            student_id: statement.args[1], status: "present", marked_at: statement.args[3],
+            checkin_source: "geolocation", location_accuracy_bucket: statement.args[4],
+          };
+        }
+      }
       return Promise.resolve([]);
     },
   } as unknown as D1Database;
@@ -60,6 +78,57 @@ const studentRows = [
 ];
 
 describe("attendance routes", () => {
+  it("returns the public map key and same-origin proxy URL to managers only", async () => {
+    const manager = database("owner");
+    const response = await handleAttendanceRoute(
+      new Request("https://classdesk.test/api/attendance/map-config", {
+        headers: { Cookie: "classdesk_session=owner" },
+      }),
+      { DB: manager.db, AMAP_JS_API_KEY: "test-public-key", AMAP_JS_API_SECURITY_CODE: "private-code" } as Env,
+    );
+    expect(response?.status).toBe(200);
+    const config = await response?.json();
+    expect(config).toEqual({
+      key: "test-public-key",
+      serviceHost: "https://classdesk.test/_AMapService",
+    });
+    expect(config).not.toHaveProperty("securityJsCode");
+
+    const student = database("student");
+    const forbidden = await handleAttendanceRoute(
+      new Request("https://classdesk.test/api/attendance/map-config", {
+        headers: { Cookie: "classdesk_session=student" },
+      }),
+      { DB: student.db, AMAP_JS_API_KEY: "test-public-key" } as Env,
+    );
+    expect(forbidden?.status).toBe(403);
+  });
+
+  it("proxies only supported Amap geocoding paths and keeps the security code server-side", async () => {
+    const manager = database("teacher");
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL) => new Response("{\"status\":\"1\"}", { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const response = await handleAttendanceRoute(
+      new Request("https://classdesk.test/_AMapService/v3/geocode/geo?address=Weifang", {
+        headers: { Cookie: "classdesk_session=teacher" },
+      }),
+      { DB: manager.db, AMAP_JS_API_SECURITY_CODE: "private-code" } as Env,
+    );
+    expect(response?.status).toBe(200);
+    expect(await response?.text()).toContain("\"status\":\"1\"");
+    expect(String(fetchMock.mock.calls[0][0])).toContain("https://restapi.amap.com/v3/geocode/geo?");
+    expect(String(fetchMock.mock.calls[0][0])).toContain("jscode=private-code");
+
+    const blocked = await handleAttendanceRoute(
+      new Request("https://classdesk.test/_AMapService/v3/anything?url=https://example.com", {
+        headers: { Cookie: "classdesk_session=teacher" },
+      }),
+      { DB: manager.db, AMAP_JS_API_SECURITY_CODE: "private-code" } as Env,
+    );
+    expect(blocked?.status).toBe(404);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it("requires an owner or teacher", async () => {
     const signedOut = database(null);
     const signedOutResponse = await handleAttendanceRoute(
@@ -74,6 +143,104 @@ describe("attendance routes", () => {
       { DB: student.db } as Env,
     );
     expect(studentResponse?.status).toBe(403);
+  });
+
+  it("lets a student check in from an open location session without persisting their coordinates", async () => {
+    const now = new Date();
+    const date = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+    const opensAt = new Date(now.valueOf() - 60_000).toISOString();
+    const closesAt = new Date(now.valueOf() + 600_000).toISOString();
+    const { db, statements } = database("student", studentRows, true, [], {
+      attendance_date: date, mode: "geolocation", checkin_opens_at: opensAt,
+      checkin_closes_at: closesAt, checkin_center_latitude: 36, checkin_center_longitude: 120,
+      checkin_radius_m: 75,
+    });
+    const response = await handleAttendanceRoute(
+      new Request("https://classdesk.test/api/attendance/attendance-session-1/check-in", {
+        method: "POST",
+        headers: { Origin: "https://classdesk.test", Cookie: "classdesk_session=student", "Content-Type": "application/json" },
+        body: JSON.stringify({ latitude: 36, longitude: 120, accuracy: 18 }),
+      }),
+      { DB: db } as Env,
+    );
+    expect(response?.status).toBe(200);
+    expect(await response?.json()).toMatchObject({ checkedIn: true, status: "present", accuracyBucket: "high" });
+    const recordWrite = statements.find(({ sql }) => sql.includes("UPDATE attendance_records") || sql.includes("INSERT INTO attendance_records"));
+    expect(recordWrite).toBeDefined();
+    expect(recordWrite?.sql).not.toContain("latitude");
+    expect(recordWrite?.args).not.toContain(36);
+    expect(recordWrite?.args).not.toContain(120);
+  });
+
+  it("shows only active check-in tasks to students and does not return the center coordinates", async () => {
+    const now = new Date();
+    const date = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+    const { db } = database("student", studentRows, true, [], {
+      attendance_date: date, mode: "geolocation", checkin_opens_at: new Date(now.valueOf() - 60_000).toISOString(),
+      checkin_closes_at: new Date(now.valueOf() + 600_000).toISOString(),
+      checkin_center_latitude: 36, checkin_center_longitude: 120, checkin_radius_m: 75,
+    });
+    const response = await handleAttendanceRoute(
+      new Request("https://classdesk.test/api/attendance/check-in", { headers: { Cookie: "classdesk_session=student" } }),
+      { DB: db } as Env,
+    );
+    expect(response?.status).toBe(200);
+    const body = await response?.json() as { tasks: Array<Record<string, unknown>> };
+    expect(body.tasks).toHaveLength(1);
+    expect(body.tasks[0]).not.toHaveProperty("centerLatitude");
+    expect(body.tasks[0]).not.toHaveProperty("centerLongitude");
+  });
+
+  it("does not let a manager use the student check-in endpoint", async () => {
+    const { db } = database("teacher", studentRows, true, [], { mode: "geolocation" });
+    const response = await handleAttendanceRoute(
+      new Request("https://classdesk.test/api/attendance/attendance-session-1/check-in", {
+        method: "POST",
+        headers: { Origin: "https://classdesk.test", Cookie: "classdesk_session=teacher", "Content-Type": "application/json" },
+        body: JSON.stringify({ latitude: 36, longitude: 120, accuracy: 20 }),
+      }),
+      { DB: db } as Env,
+    );
+    expect(response?.status).toBe(403);
+  });
+
+  it("rejects an inaccurate location without writing a check-in record", async () => {
+    const now = new Date();
+    const date = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+    const { db, statements } = database("student", studentRows, true, [], {
+      attendance_date: date, mode: "geolocation", checkin_opens_at: new Date(now.valueOf() - 60_000).toISOString(),
+      checkin_closes_at: new Date(now.valueOf() + 600_000).toISOString(),
+      checkin_center_latitude: 36, checkin_center_longitude: 120, checkin_radius_m: 75,
+    });
+    const response = await handleAttendanceRoute(
+      new Request("https://classdesk.test/api/attendance/attendance-session-1/check-in", {
+        method: "POST",
+        headers: { Origin: "https://classdesk.test", Cookie: "classdesk_session=student", "Content-Type": "application/json" },
+        body: JSON.stringify({ latitude: 36, longitude: 120, accuracy: 80 }),
+      }),
+      { DB: db } as Env,
+    );
+    expect(response?.status).toBe(422);
+    expect((await response?.json() as { error?: string }).error).toContain("定位精度不足");
+    expect(statements.some(({ sql }) => sql.includes("INSERT INTO attendance_records"))).toBe(false);
+  });
+
+  it("returns an existing successful check-in without overwriting it", async () => {
+    const { db, statements } = database("student", studentRows, true, [{
+      student_id: "student-1", status: "present", marked_at: "2026-09-28T01:00:00.000Z",
+      checkin_source: "geolocation", location_accuracy_bucket: "high",
+    }], { mode: "geolocation" });
+    const response = await handleAttendanceRoute(
+      new Request("https://classdesk.test/api/attendance/attendance-session-1/check-in", {
+        method: "POST",
+        headers: { Origin: "https://classdesk.test", Cookie: "classdesk_session=student", "Content-Type": "application/json" },
+        body: JSON.stringify({ latitude: 0, longitude: 0, accuracy: 100 }),
+      }),
+      { DB: db } as Env,
+    );
+    expect(response?.status).toBe(200);
+    expect(await response?.json()).toMatchObject({ checkedIn: true, alreadyCheckedIn: true });
+    expect(statements.some(({ sql }) => sql.includes("INSERT INTO attendance_records"))).toBe(false);
   });
 
   it("does not create an attendance record for exam-preparation students after the exclusion date", async () => {
@@ -93,6 +260,70 @@ describe("attendance routes", () => {
     expect(recordInserts).toHaveLength(1);
     expect(recordInserts[0].args).toContain("student-1");
     expect(recordInserts[0].args).not.toContain("student-2");
+  });
+
+  it("publishes a location session with unconfirmed attendance rows", async () => {
+    const { db, statements } = database("teacher", studentRows, false);
+    const response = await handleAttendanceRoute(
+      new Request("https://classdesk.test/api/attendance/sessions", {
+        method: "POST",
+        headers: { Origin: "https://classdesk.test", Cookie: "classdesk_session=teacher", "Content-Type": "application/json" },
+        body: JSON.stringify({
+          date: "2026-09-18", period: "morning", mode: "geolocation",
+          opensAt: "2026-09-18T00:00:00.000Z", closesAt: "2026-09-18T01:00:00.000Z",
+          centerLatitude: 36, centerLongitude: 120, centerLabel: "教学楼签到点",
+        }),
+      }),
+      { DB: db } as Env,
+    );
+    expect(response?.status).toBe(201);
+    expect(await response?.json()).toMatchObject({ session: { mode: "geolocation", radiusMeters: 75 } });
+    const sessionInsert = statements.find(({ sql }) => sql.includes("INSERT INTO attendance_sessions"));
+    expect(sessionInsert?.args).toContain(36);
+    expect(sessionInsert?.args).toContain(120);
+    expect(sessionInsert?.args).toContain("教学楼签到点");
+    const recordInsert = statements.find(({ sql }) => sql.includes("INSERT INTO attendance_records"));
+    expect(recordInsert?.args).toContain("absent");
+    expect(recordInsert?.args).toContain("system");
+  });
+
+  it("converts an untouched legacy roll-call session to location check-in", async () => {
+    const { db, statements } = database("teacher", studentRows, true);
+    const response = await handleAttendanceRoute(
+      new Request("https://classdesk.test/api/attendance/sessions", {
+        method: "POST",
+        headers: { Origin: "https://classdesk.test", Cookie: "classdesk_session=teacher", "Content-Type": "application/json" },
+        body: JSON.stringify({
+          date: "2026-09-18", period: "morning", mode: "geolocation",
+          opensAt: "2026-09-18T00:00:00.000Z", closesAt: "2026-09-18T01:00:00.000Z",
+          centerLatitude: 36, centerLongitude: 120,
+        }),
+      }),
+      { DB: db } as Env,
+    );
+    expect(response?.status).toBe(200);
+    expect(await response?.json()).toMatchObject({ session: { mode: "geolocation" } });
+    expect(statements.some(({ sql }) => sql.includes("UPDATE attendance_sessions") && sql.includes("mode = 'geolocation'"))).toBe(true);
+    expect(statements.some(({ sql }) => sql.includes("UPDATE attendance_records") && sql.includes("status = 'absent'"))).toBe(true);
+  });
+
+  it("keeps a manually edited roll-call session unchanged", async () => {
+    const { db, statements } = database("teacher", studentRows, true, [], {}, true);
+    const response = await handleAttendanceRoute(
+      new Request("https://classdesk.test/api/attendance/sessions", {
+        method: "POST",
+        headers: { Origin: "https://classdesk.test", Cookie: "classdesk_session=teacher", "Content-Type": "application/json" },
+        body: JSON.stringify({
+          date: "2026-09-18", period: "morning", mode: "geolocation",
+          opensAt: "2026-09-18T00:00:00.000Z", closesAt: "2026-09-18T01:00:00.000Z",
+          centerLatitude: 36, centerLongitude: 120,
+        }),
+      }),
+      { DB: db } as Env,
+    );
+    expect(response?.status).toBe(409);
+    expect((await response?.json() as { error?: string }).error).toContain("已有人工点名修改");
+    expect(statements.some(({ sql }) => sql.includes("UPDATE attendance_sessions"))).toBe(false);
   });
 
   it("saves a batch of statuses and completion with an audit event", async () => {

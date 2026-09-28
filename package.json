@@ -5,7 +5,7 @@
     "test": "vitest run",
     "dev": "vite",
     "typecheck": "tsc -b",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && vite build && node scripts/clean-built-dev-vars.mjs",
     "cf-typegen": "wrangler types --include-runtime false",
     "db:migrate:local": "wrangler d1 migrations apply classdesk --local",
     "db:seed:local": "wrangler d1 execute classdesk --local --file=dev/seed.sql"
