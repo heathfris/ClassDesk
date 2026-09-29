@@ -125,6 +125,8 @@ input:focus { border-color: #2f5e8e; box-shadow: 0 0 0 3px #2f5e8e20; }
 .attendance-map-card.read-only .attendance-map-canvas { height: 300px; }
 .attendance-map-caption { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: #52667d; font-size: 12px; }
 .attendance-map-caption strong { flex: none; color: #1759a8; }
+.attendance-map-caption button { flex: none; }
+.attendance-map-location-status { margin: 0; color: #52667d; font-size: 12px; line-height: 1.6; }
 .attendance-map-error { margin: 0; }
 .attendance-map-center-marker { border: 1px solid #fff; border-radius: 12px 12px 12px 2px; padding: 5px 8px; color: #fff; background: #1769c2; box-shadow: 0 2px 8px #102a4333; font-size: 11px; font-weight: 700; white-space: nowrap; transform: translate(-50%, -100%); }
 .attendance-map-current-marker { width: 16px; height: 16px; border: 3px solid #fff; border-radius: 50%; background: #15a66a; box-shadow: 0 1px 8px #102a4355; }

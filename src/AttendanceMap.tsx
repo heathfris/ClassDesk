@@ -44,8 +44,10 @@ export default function AttendanceMap({ center, onSelect, readOnly = false }: Ma
   const selectedMarker = useRef<AMapOverlay | null>(null);
   const currentMarker = useRef<AMapOverlay | null>(null);
   const radiusCircle = useRef<AMapOverlay | null>(null);
+  const selectedPosition = useRef<[number, number] | null>(null);
   const locationWatch = useRef<number | null>(null);
   const [trackingLocation, setTrackingLocation] = useState(false);
+  const [locationAccuracy, setLocationAccuracy] = useState<number | null>(null);
 
   useEffect(() => {
     let disposed = false;
@@ -86,6 +88,7 @@ export default function AttendanceMap({ center, onSelect, readOnly = false }: Ma
       selectedMarker.current = null;
       currentMarker.current = null;
       radiusCircle.current = null;
+      selectedPosition.current = null;
     };
   }, []);
 
@@ -99,15 +102,23 @@ export default function AttendanceMap({ center, onSelect, readOnly = false }: Ma
       radiusCircle.current?.setMap(null);
       selectedMarker.current = new AMap.Marker({ position, title: "签到中心", content: "<div class='attendance-map-center-marker'>签到中心</div>", map });
       radiusCircle.current = new AMap.Circle({
-        center: position, radius: 75, strokeColor: "#1677ff", strokeWeight: 2,
-        fillColor: "#1677ff", fillOpacity: 0.16, map,
+        center: position, radius: 75, strokeColor: "#1677ff", strokeWeight: 3,
+        fillColor: "#1677ff", fillOpacity: 0.25, bubble: true,
       });
+      radiusCircle.current.setMap(map);
+      selectedPosition.current = position;
+      map.setZoomAndCenter(17, position);
       setSelectedLabel(label);
       if (report) onSelectRef.current?.(gcj02ToWgs84(longitude, latitude), label);
     };
     if (center) {
       const converted = wgs84ToGcj02(center.longitude, center.latitude);
       drawCenter(converted.longitude, converted.latitude, readOnly ? "已发布签到地点" : selectedLabel || "已选签到地点", false);
+    } else {
+      selectedMarker.current?.setMap(null);
+      radiusCircle.current?.setMap(null);
+      selectedPosition.current = null;
+      setSelectedLabel("");
     }
     if (readOnly) return;
     const handleMapClick = (event: { lnglat: AMapLngLat }) => {
@@ -135,9 +146,11 @@ export default function AttendanceMap({ center, onSelect, readOnly = false }: Ma
       radiusCircle.current?.setMap(null);
       selectedMarker.current = new AMap.Marker({ position, title: keyword, content: "<div class='attendance-map-center-marker'>签到中心</div>", map });
       radiusCircle.current = new AMap.Circle({
-        center: position, radius: 75, strokeColor: "#1677ff", strokeWeight: 2,
-        fillColor: "#1677ff", fillOpacity: 0.16, map,
+        center: position, radius: 75, strokeColor: "#1677ff", strokeWeight: 3,
+        fillColor: "#1677ff", fillOpacity: 0.25, bubble: true,
       });
+      radiusCircle.current.setMap(map);
+      selectedPosition.current = position;
       const point = gcj02ToWgs84(position[0], position[1]);
       onSelectRef.current?.(point, keyword);
       setSelectedLabel(keyword);
@@ -159,7 +172,9 @@ export default function AttendanceMap({ center, onSelect, readOnly = false }: Ma
       return;
     }
     let firstFix = true;
+    setLocationAccuracy(null);
     locationWatch.current = navigator.geolocation.watchPosition(({ coords }) => {
+      setLocationAccuracy(Number.isFinite(coords.accuracy) ? Math.ceil(coords.accuracy) : null);
       const gcj = wgs84ToGcj02(coords.longitude, coords.latitude);
       const position: [number, number] = [gcj.longitude, gcj.latitude];
       if (firstFix) {
@@ -181,16 +196,27 @@ export default function AttendanceMap({ center, onSelect, readOnly = false }: Ma
   }
 
   return <div className={`attendance-map-card${readOnly ? " read-only" : ""}`}>
-    {!readOnly && <div className="attendance-map-tools">
-      <label className="attendance-map-search">地点搜索<input aria-label="搜索签到地点" value={search} onChange={(event) => setSearch(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") searchLocation(); }} placeholder="搜索学校、教学楼或附近地点" /></label>
-      <button type="button" className="secondary" disabled={loading} onClick={searchLocation}>搜索</button>
+    <div className="attendance-map-tools">
+      {!readOnly && <>
+        <label className="attendance-map-search">地点搜索<input aria-label="搜索签到地点" value={search} onChange={(event) => setSearch(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") searchLocation(); }} placeholder="搜索学校、教学楼或附近地点" /></label>
+        <button type="button" className="secondary" disabled={loading} onClick={searchLocation}>搜索</button>
+      </>}
       <button type="button" className="secondary" disabled={loading} onClick={toggleCurrentLocation}>{trackingLocation ? "停止实时定位" : "实时显示当前位置"}</button>
-    </div>}
+    </div>
     <div className="attendance-map-canvas" ref={mapElement} role="img" aria-label="签到地点地图" />
     <div className="attendance-map-caption">
-      <span>{loading ? "正在加载地图…" : trackingLocation ? "当前位置标记会随设备移动；点击地图设置签到中心" : selectedLabel || (readOnly ? "已发布签到中心" : "点击地图选择签到中心")}</span>
+      <span>{loading ? "正在加载地图…" : trackingLocation ? (readOnly ? "当前位置标记会随设备移动；签到中心保持发布时的位置" : "当前位置标记会随设备移动；点击地图设置签到中心") : selectedLabel || (readOnly ? "已发布签到中心" : "点击地图选择签到中心")}</span>
       <strong>半径 75 米</strong>
     </div>
+    <div className="attendance-map-caption">
+      <span>蓝色圆圈：签到范围（直径 150 米）；绿色圆点：设备位置</span>
+      <button type="button" className="secondary" disabled={loading || !selectedLabel} onClick={() => {
+        if (selectedPosition.current) mapRef.current?.setZoomAndCenter(17, selectedPosition.current);
+      }}>查看签到范围</button>
+    </div>
+    {locationAccuracy !== null && <p className="attendance-map-location-status">
+      设备定位误差约 {locationAccuracy} 米{locationAccuracy > 150 ? "，位置仅供参考" : ""}，请核对蓝色签到中心是否在目标楼房内。设备定位不会自动修改签到中心。
+    </p>}
     {mapError && <p className="error attendance-map-error" role="alert">{mapError}</p>}
   </div>;
 }

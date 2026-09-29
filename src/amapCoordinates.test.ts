@@ -17,4 +17,12 @@ describe("Amap coordinate conversion", () => {
     expect(restored.longitude).toBeCloseTo(wgs84.longitude, 6);
     expect(restored.latitude).toBeCloseTo(wgs84.latitude, 6);
   });
+
+  it("preserves a saved center through the map display and publish rounding", () => {
+    const saved = { longitude: 119.2, latitude: 36.8 };
+    const displayed = wgs84ToGcj02(saved.longitude, saved.latitude);
+    const picked = gcj02ToWgs84(displayed.longitude, displayed.latitude);
+    expect(Number(picked.longitude.toFixed(6))).toBe(saved.longitude);
+    expect(Number(picked.latitude.toFixed(6))).toBe(saved.latitude);
+  });
 });

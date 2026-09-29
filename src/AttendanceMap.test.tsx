@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import AttendanceMap from "./AttendanceMap";
@@ -12,13 +12,15 @@ class FakeMap {
   setCenter = vi.fn();
   setZoomAndCenter = vi.fn();
   destroy = vi.fn();
-  constructor(_element: HTMLElement, _options: unknown) {}
+  constructor(_element: HTMLElement, _options: unknown) { maps.push(this); }
   click(longitude: number, latitude: number) {
     this.clickListener?.({ lnglat: { getLng: () => longitude, getLat: () => latitude } });
   }
 }
 
 let overlays: Array<Record<string, unknown>>;
+let maps: FakeMap[];
+let overlayInstances: FakeOverlay[];
 let getLocation: ReturnType<typeof vi.fn>;
 
 class FakeOverlay {
@@ -26,7 +28,7 @@ class FakeOverlay {
   setPosition = vi.fn();
   setCenter = vi.fn();
   setMap = vi.fn();
-  constructor(options: Record<string, unknown>) { this.options = options; overlays.push(options); }
+  constructor(options: Record<string, unknown>) { this.options = options; overlays.push(options); overlayInstances.push(this); }
 }
 
 class FakeGeocoder {
@@ -36,6 +38,8 @@ class FakeGeocoder {
 
 beforeEach(() => {
   overlays = [];
+  maps = [];
+  overlayInstances = [];
   getLocation = vi.fn((_address: string, callback: (status: string, result: unknown) => void) => callback("complete", {
     geocodes: [{ location: { getLng: () => 119.10596707834871, getLat: () => 36.70050949065172 } }],
   }));
@@ -84,9 +88,10 @@ describe("AttendanceMap", () => {
     render(<AttendanceMap onSelect={onSelect} />);
     fireEvent.click(await screen.findByRole("button", { name: "实时显示当前位置" }));
 
-    updatePosition?.({ coords: { longitude: 119.1, latitude: 36.7 } } as GeolocationPosition);
+    updatePosition?.({ coords: { longitude: 119.1, latitude: 36.7, accuracy: 320 } } as GeolocationPosition);
     expect(await screen.findByText("当前位置标记会随设备移动；点击地图设置签到中心")).not.toBeNull();
     expect(onSelect).not.toHaveBeenCalled();
+    expect(screen.getByText(/设备定位误差约 320 米/)).not.toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "停止实时定位" }));
     expect(clearWatch).toHaveBeenCalledWith(7);
   });
@@ -96,5 +101,33 @@ describe("AttendanceMap", () => {
     expect(await screen.findByText("半径 75 米")).not.toBeNull();
     expect(screen.queryByLabelText("搜索签到地点")).toBeNull();
     await waitFor(() => expect(overlays.some((options) => options.radius === 75)).toBe(true));
+  });
+
+  it("attaches the range circle and recenters when the published session changes", async () => {
+    const view = render(<AttendanceMap center={{ longitude: 119.1, latitude: 36.7 }} readOnly />);
+    await waitFor(() => expect(overlays.some((options) => options.radius === 75)).toBe(true));
+    const circle = overlayInstances.find((overlay) => overlay.options.radius === 75)!;
+    expect(circle.setMap).toHaveBeenCalledWith(maps[0]);
+    view.rerender(<AttendanceMap center={{ longitude: 119.2, latitude: 36.8 }} readOnly />);
+    const latestCircle = overlayInstances.filter((overlay) => overlay.options.radius === 75).at(-1)!;
+    expect(maps[0].setZoomAndCenter).toHaveBeenLastCalledWith(17, latestCircle.options.center);
+    expect(circle.setMap).toHaveBeenCalledWith(null);
+    maps[0].setZoomAndCenter.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "查看签到范围" }));
+    expect(maps[0].setZoomAndCenter).toHaveBeenCalledWith(17, latestCircle.options.center);
+  });
+
+  it("zooms to a clicked center and clears its range when there is no selected session", async () => {
+    const onSelect = vi.fn();
+    const view = render(<AttendanceMap onSelect={onSelect} />);
+    await waitFor(() => expect(maps[0]?.clickListener).toBeTypeOf("function"));
+    act(() => maps[0].click(119.10596707834871, 36.70050949065172));
+    expect(maps[0].setZoomAndCenter).toHaveBeenLastCalledWith(17, [119.10596707834871, 36.70050949065172]);
+    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ longitude: expect.closeTo(119.1, 6), latitude: expect.closeTo(36.7, 6) }), "地图选点");
+    view.rerender(<AttendanceMap center={{ longitude: 119.1, latitude: 36.7 }} onSelect={onSelect} />);
+    const circle = overlayInstances.filter((overlay) => overlay.options.radius === 75).at(-1)!;
+    view.rerender(<AttendanceMap center={null} onSelect={onSelect} />);
+    expect(circle.setMap).toHaveBeenCalledWith(null);
+    expect((screen.getByRole("button", { name: "查看签到范围" }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

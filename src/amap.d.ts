@@ -24,7 +24,7 @@ interface AMapGeocoderInstance {
 interface AMapNamespace {
   Map: new (container: HTMLElement, options: { center: [number, number]; zoom: number; resizeEnable: boolean }) => AMapInstance;
   Marker: new (options: { position: [number, number]; title?: string; map?: AMapInstance; icon?: string; content?: string }) => AMapOverlay;
-  Circle: new (options: { center: [number, number]; radius: number; strokeColor: string; strokeWeight: number; fillColor: string; fillOpacity: number; map?: AMapInstance }) => AMapOverlay;
+  Circle: new (options: { center: [number, number]; radius: number; strokeColor: string; strokeWeight: number; fillColor: string; fillOpacity: number; bubble?: boolean }) => AMapOverlay;
   Geocoder: new (options: { city: string }) => AMapGeocoderInstance;
   plugin(name: string, callback: () => void): void;
 }
