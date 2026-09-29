@@ -103,7 +103,7 @@ function LocationCheckInForm({
       <label>开放时间<input aria-label="签到开放时间" type="datetime-local" value={opensAt} onChange={(event) => onOpensAtChange(event.target.value)} required /></label>
       <label>截止时间<input aria-label="签到截止时间" type="datetime-local" value={closesAt} onChange={(event) => onClosesAtChange(event.target.value)} required /></label>
     </div>
-    <p className="muted">学生定位精度须在 75 米以内；坐标仅用于签到校验，不会保存。</p>
+    <p className="muted">允许的学生定位误差不超过 150 米；坐标仅用于签到校验，不会保存。</p>
     <p className="muted">将已有手动场次切换为定位签到会把未人工修改的默认“到课”重置为“未签到”；已有人工点名修改的场次不能切换。</p>
     <div className="attendance-actions">
       <button className="secondary" type="button" disabled={saving} onClick={onCancel}>返回</button>

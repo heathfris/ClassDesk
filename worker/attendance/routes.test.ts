@@ -252,7 +252,7 @@ describe("attendance routes", () => {
       new Request("https://classdesk.test/api/attendance/attendance-session-1/check-in", {
         method: "POST",
         headers: { Origin: "https://classdesk.test", Cookie: "classdesk_session=student", "Content-Type": "application/json" },
-        body: JSON.stringify({ latitude: 36, longitude: 120, accuracy: 80 }),
+        body: JSON.stringify({ latitude: 36, longitude: 120, accuracy: 151 }),
       }),
       { DB: db } as Env,
     );

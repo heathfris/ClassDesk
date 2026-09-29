@@ -15,7 +15,7 @@ export type CheckInLocationResult =
   | { accepted: false; reason: "outside_range" | "accuracy_too_low"; distanceMeters: number };
 
 export const CHECKIN_RADIUS_METERS = 75;
-export const CHECKIN_MAX_ACCURACY_METERS = 75;
+export const CHECKIN_MAX_ACCURACY_METERS = 150;
 export const CHECKIN_HIGH_ACCURACY_METERS = 25;
 
 export function checkInDistanceMeters(lat1: number, lon1: number, lat2: number, lon2: number): number {

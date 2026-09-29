@@ -103,7 +103,7 @@ export default function StudentAttendance() {
     {loading ? <p className="module-loading">正在查找开放的签到任务…</p> : tasks.length === 0 ? <div className="module-placeholder"><h2>当前没有开放的签到</h2><p>老师发布签到任务后，这里会显示签到入口。</p></div> : tasks.map((task) => <article className="student-checkin-card" key={task.id}>
       <p className="eyebrow">{task.date} · {task.period === "morning" ? "上午" : "下午"}</p>
       <h2>课堂定位签到</h2>
-      <p>签到范围为教学楼中心周边 75 米。请在签到时允许浏览器获取位置；位置只用于本次校验，不会保存。</p>
+      <p>签到范围为教学楼中心周边 75 米，允许的定位误差不超过 150 米。请在签到时允许浏览器获取位置；位置只用于本次校验，不会保存。</p>
       <p className="muted">开放至 {new Date(task.closesAt).toLocaleTimeString("zh-CN", { timeZone: "Asia/Shanghai", hour: "2-digit", minute: "2-digit" })}</p>
       {task.checkedIn ? <div className="success" role="status">已签到 · {task.markedAt ? new Date(task.markedAt).toLocaleTimeString("zh-CN", { timeZone: "Asia/Shanghai", hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "记录已保存"}</div>
         : <button className="primary" type="button" disabled={submitting !== null} onClick={() => void checkIn(task)}>{submitting === task.id ? "正在签到…" : "定位并签到"}</button>}

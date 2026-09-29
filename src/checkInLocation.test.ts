@@ -28,8 +28,8 @@ describe("acquireCheckInLocation", () => {
     f.emit(300);
     f.emit(500);
     expect(f.onAccuracy).toHaveBeenCalledTimes(1);
-    f.emit(60);
-    expect((await pending).coords.accuracy).toBe(60);
+    f.emit(150);
+    expect((await pending).coords.accuracy).toBe(150);
     expect(f.geolocation.clearWatch).toHaveBeenCalledWith(42);
     f.emit(10);
     expect(f.onAccuracy).toHaveBeenCalledTimes(2);
@@ -43,9 +43,9 @@ describe("acquireCheckInLocation", () => {
     vi.useFakeTimers();
     const f = fixture();
     const pending = acquireCheckInLocation(f.geolocation, f.controller.signal, f.onAccuracy);
-    const rejection = expect(pending).rejects.toThrow("定位误差约 120 米");
+    const rejection = expect(pending).rejects.toThrow("定位误差约 180 米");
     f.emit(300);
-    f.emit(120);
+    f.emit(180);
     f.emit(500);
     await vi.advanceTimersByTimeAsync(8000);
     await rejection;

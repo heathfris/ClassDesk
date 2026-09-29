@@ -40,7 +40,8 @@ describe("attendance domain", () => {
     expect(validateCheckInLocation({ latitude: 36, longitude: 120, accuracy: 20 }, { latitude: 36, longitude: 120 })).toMatchObject({ accepted: true, accuracyBucket: "high" });
     expect(validateCheckInLocation({ latitude: 36, longitude: 120.0007, accuracy: 30 }, { latitude: 36, longitude: 120 })).toMatchObject({ accepted: true, accuracyBucket: "acceptable" });
     expect(validateCheckInLocation({ latitude: 36, longitude: 120.001, accuracy: 20 }, { latitude: 36, longitude: 120 })).toMatchObject({ accepted: false, reason: "outside_range" });
-    expect(validateCheckInLocation({ latitude: 36, longitude: 120, accuracy: 76 }, { latitude: 36, longitude: 120 })).toMatchObject({ accepted: false, reason: "accuracy_too_low" });
+    expect(validateCheckInLocation({ latitude: 36, longitude: 120, accuracy: 150 }, { latitude: 36, longitude: 120 })).toMatchObject({ accepted: true, accuracyBucket: "acceptable" });
+    expect(validateCheckInLocation({ latitude: 36, longitude: 120, accuracy: 151 }, { latitude: 36, longitude: 120 })).toMatchObject({ accepted: false, reason: "accuracy_too_low" });
     expect(() => validateCheckInLocation({ latitude: 91, longitude: 120, accuracy: 10 }, { latitude: 36, longitude: 120 })).toThrow("定位信息无效");
   });
   it("excludes exam-preparation students from September 14 onward", () => {

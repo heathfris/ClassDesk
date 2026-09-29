@@ -1,5 +1,5 @@
 const LOCATION_WAIT_MS = 8_000;
-const TARGET_ACCURACY_METERS = 75;
+const TARGET_ACCURACY_METERS = 150;
 
 export function acquireCheckInLocation(
   geolocation: Geolocation,
@@ -25,7 +25,7 @@ export function acquireCheckInLocation(
     function cancel() { finish(null, signal.reason); }
     function timedOut() {
       finish(null, new Error(best
-        ? `定位误差约 ${Math.ceil(best.coords.accuracy)} 米，超过 75 米；8 秒内未能获得足够精确的位置，请重新定位或联系老师核对。`
+        ? `定位误差约 ${Math.ceil(best.coords.accuracy)} 米，超过 ${TARGET_ACCURACY_METERS} 米；8 秒内未能获得足够精确的位置，请重新定位或联系老师核对。`
         : "8 秒内未能获取位置，请重试并检查系统定位权限，或联系老师核对。"));
     }
 
