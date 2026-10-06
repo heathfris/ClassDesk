@@ -1,9 +1,48 @@
 import type ExcelJS from "exceljs";
+import templateFormat from "./attendanceTemplateFormat.json";
 
 export type AttendanceExportData = {
+  students?: { studentNumber: string; name: string; gender: string; excluded: boolean }[];
   sessions: { id: string; date: string; period: "morning" | "afternoon" }[];
   records: { sessionId: string; studentNumber: string; status: "present" | "absent" | "leave"; excluded: boolean }[];
 };
+
+export async function buildDefaultAttendanceWorkbook(data: AttendanceExportData) {
+  if (!data.sessions.length) throw new Error("所选范围没有考勤场次");
+  if (!data.students?.length) throw new Error("暂无学生名单，无法导出考勤表");
+  const { default: Excel } = await import("exceljs");
+  const workbook = new Excel.Workbook();
+  const sheet = workbook.addWorksheet("考勤表");
+  sheet.columns = templateFormat.columns;
+  sheet.pageSetup = structuredClone(templateFormat.pageSetup) as Partial<ExcelJS.PageSetup>;
+  const applyRow = (row: number, format: typeof templateFormat.normalRow) => {
+    sheet.getRow(row).height = format.height;
+    format.styles.forEach((style, index) => { sheet.getCell(row, index + 1).style = structuredClone(templateFormat.styles[style]) as Partial<ExcelJS.Style>; });
+  };
+  templateFormat.headerRows.forEach((format, index) => applyRow(index + 1, format));
+  ["序号", "* 学号", "* 姓名", "性别"].forEach((value, index) => {
+    sheet.mergeCells(1, index + 1, 2, index + 1);
+    sheet.getCell(1, index + 1).value = value;
+  });
+  let row = 3, order = 1;
+  for (const excluded of [false, true]) {
+    const students = data.students.filter((student) => student.excluded === excluded);
+    if (excluded && students.length) {
+      applyRow(row, templateFormat.dividerRow);
+      sheet.mergeCells(row, 1, row, 14);
+      sheet.getCell(row++, 1).value = "免考勤";
+    }
+    for (const student of students) {
+      applyRow(row, excluded ? templateFormat.exemptRow : templateFormat.normalRow);
+      [order++, student.studentNumber, student.name, student.gender === "male" ? "男" : student.gender === "female" ? "女" : ""].forEach((value, index) => {
+        sheet.getCell(row, index + 1).value = value;
+      });
+      row++;
+    }
+  }
+  sheet.pageSetup.printArea = `A1:N${row - 1}`;
+  return buildAttendanceWorkbook(await workbook.xlsx.writeBuffer(), "潍坊学院2023级数字媒体技术.xlsx", data);
+}
 
 function dateLabel(date: string) {
   const [, month, day] = date.split("-");

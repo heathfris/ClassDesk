@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import AttendanceMap, { type MapCenter } from "./AttendanceMap";
-import { buildAttendanceWorkbook, type AttendanceExportData } from "./attendanceExcel";
+import { buildDefaultAttendanceWorkbook, type AttendanceExportData } from "./attendanceExcel";
 
 const DEFAULT_CENTER = { latitude: "36.714280", longitude: "119.177591", label: "潍坊学院天一楼" };
 
@@ -132,8 +132,6 @@ export default function Attendance() {
   const [exporting, setExporting] = useState(false);
   const [exportStart, setExportStart] = useState("");
   const [exportEnd, setExportEnd] = useState("");
-  const templateInput = useRef<HTMLInputElement>(null);
-  const templateFile = useRef<File | null>(null);
   const [opensAt, setOpensAt] = useState("");
   const [closesAt, setClosesAt] = useState("");
 
@@ -265,43 +263,35 @@ export default function Attendance() {
     }
   }
 
-  async function exportAttendance(file = templateFile.current) {
+  async function exportAttendance() {
     if (exporting) return;
     if ((!!exportStart !== !!exportEnd) || (exportStart && exportEnd && exportStart > exportEnd)) {
       setError("请选择完整且有效的导出日期范围"); return;
     }
-    if (!file) { templateInput.current?.click(); return; }
     setExporting(true); setError("");
     try {
       const params = exportStart && exportEnd ? `?start=${exportStart}&end=${exportEnd}` : "";
       const response = await fetch(`/api/attendance/export${params}`, { credentials: "same-origin" });
       const data = await response.json() as AttendanceExportData & { error?: string };
       if (!response.ok) throw new Error(data.error ?? "考勤数据读取失败");
-      const result = await buildAttendanceWorkbook(await file.arrayBuffer(), file.name, data);
-      if (result.excludedNumbers.length) {
-        await requestJson("/api/attendance/template-policy", { method: "POST", body: JSON.stringify({ studentNumbers: result.excludedNumbers }) });
-        if (date >= currentBeijingDate()) setStudents((current) => current.map((student) => ({ ...student, excluded: student.excluded || result.excludedNumbers.includes(student.studentNumber) })));
-      }
+      const result = await buildDefaultAttendanceWorkbook(data);
       await requestJson("/api/attendance/export", { method: "POST" });
-      templateFile.current = file;
       const url = URL.createObjectURL(new Blob([result.buffer as BlobPart], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
       const link = document.createElement("a"); link.href = url; link.download = result.filename; link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-      setMessage(`已导出 ${result.filename}；模板中 ${result.excludedNumbers.length} 位黄色标记学生的考勤留空，免考勤名单从今天起生效`);
+      setMessage(`已导出 ${result.filename}；${result.excludedNumbers.length} 位免考勤学生的考勤留空`);
     } catch (reason) { setError(reason instanceof Error ? reason.message : "考勤导出失败"); }
     finally { setExporting(false); }
   }
 
   return <section className="attendance-module">
     <div className="attendance-export-controls">
-      <div><strong>导出考勤表</strong><p className="muted">默认全部记录；可选择日期范围。首次导出请选择原 Excel 模板，黄色学生将同步为免考勤，历史记录保留。</p></div>
+      <div><strong>导出考勤表</strong><p className="muted">默认全部记录；可选择日期范围。点击直接下载原模板格式的 Excel，免考勤学生保留在表中并留空。</p></div>
       <div className="attendance-export-fields">
         <label>开始日期<input aria-label="导出开始日期" type="date" value={exportStart} onChange={(event) => setExportStart(event.target.value)} /></label>
         <label>结束日期<input aria-label="导出结束日期" type="date" value={exportEnd} onChange={(event) => setExportEnd(event.target.value)} /></label>
         <button type="button" className="secondary" onClick={() => { setExportStart(""); setExportEnd(""); }}>全部记录</button>
         <button type="button" className="primary" disabled={exporting} onClick={() => void exportAttendance()}>{exporting ? "导出中…" : "导出 Excel"}</button>
-        <button type="button" className="text-button" disabled={exporting} onClick={() => templateInput.current?.click()}>更换模板并导出</button>
-        <input ref={templateInput} hidden type="file" accept=".xlsx" aria-label="选择考勤模板" onChange={(event) => { const file = event.target.files?.[0]; if (file) void exportAttendance(file); event.target.value = ""; }} />
       </div>
     </div>
     <div className="attendance-controls">

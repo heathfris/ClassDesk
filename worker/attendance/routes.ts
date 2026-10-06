@@ -565,7 +565,12 @@ export async function handleAttendanceRoute(request: Request, env: Env): Promise
         JOIN students s ON s.id = r.student_id JOIN accounts a ON a.id = s.account_id
         ${start && end ? "WHERE x.attendance_date >= ?1 AND x.attendance_date <= ?2" : ""}`);
       const records = await (start && end ? recordsQuery.bind(start, end) : recordsQuery).all<{ sessionId: string; studentNumber: string; status: AttendanceStatus; examPreparation: number; date: string }>();
-      return Response.json({ sessions: sessions.results, records: records.results.map((record) => ({
+      const students = await env.DB.prepare(`SELECT accounts.student_number AS studentNumber, accounts.display_name AS name,
+        students.gender, ${templateExclusionSql("?1")}
+        FROM students JOIN accounts ON accounts.id = students.account_id WHERE accounts.role = 'student'
+        ORDER BY students.attendance_order`).bind(beijingDate(new Date())).all<{ studentNumber: string; name: string; gender: string; exam_preparation: number }>();
+      return Response.json({ students: students.results.map((student) => ({ studentNumber: student.studentNumber, name: student.name,
+        gender: student.gender, excluded: student.exam_preparation === 1 })), sessions: sessions.results, records: records.results.map((record) => ({
         sessionId: record.sessionId, studentNumber: record.studentNumber, status: record.status,
         excluded: isAttendanceExcluded({ examPreparation: record.examPreparation === 1 }, record.date),
       })) });
