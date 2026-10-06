@@ -377,7 +377,7 @@ async function studentCheckIn(db: D1Database, account: CurrentAccount, sessionId
       result: "success",
       after: { status: "present", checkInSource: "geolocation", accuracyBucket: result.accuracyBucket },
       metadata: { date: session.attendance_date, period: session.period },
-    }),
+    }, true),
   ]);
   const saved = await db.prepare(
     `SELECT student_id, status, marked_at, checkin_source, location_accuracy_bucket

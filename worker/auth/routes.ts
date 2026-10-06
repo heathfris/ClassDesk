@@ -133,13 +133,14 @@ export function auditStatement(
     after?: Record<string, unknown>;
     metadata?: Record<string, unknown>;
   },
+  onlyIfPreviousChanged = false,
 ): D1PreparedStatement {
   return db
     .prepare(
       `INSERT INTO audit_events (
          id, actor_account_id, action, target_type, target_id, result,
          before_json, after_json, metadata_json
-       ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)`,
+       ) SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9${onlyIfPreviousChanged ? " WHERE changes() = 1" : ""}`,
     )
     .bind(
       crypto.randomUUID(),
