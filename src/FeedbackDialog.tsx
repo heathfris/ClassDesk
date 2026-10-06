@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { useCardReflection } from "./useCardReflection";
 import type { FeedbackRecord } from "./useFeedback";
 
 export default function FeedbackDialog({ onClose, onSubmit, sending, records, historyLoading, historyError, onHistory }: {
@@ -12,7 +11,6 @@ export default function FeedbackDialog({ onClose, onSubmit, sending, records, hi
   onHistory: () => void;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const { cardRef, moveCard, resetCard } = useCardReflection();
   const [description, setDescription] = useState("");
   const [view, setView] = useState<"compose" | "history">("compose");
   useEffect(() => {
@@ -25,7 +23,7 @@ export default function FeedbackDialog({ onClose, onSubmit, sending, records, hi
 
   return <dialog ref={dialogRef} className="feedback-backdrop" aria-labelledby="feedback-title"
     onCancel={(event) => { event.preventDefault(); onClose(); }} onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-    <div className="feedback-stage" onPointerMove={moveCard} onPointerLeave={resetCard} onPointerCancel={resetCard}><section ref={cardRef} className="login-panel feedback-panel">
+    <div className="feedback-stage"><section className="login-panel feedback-panel">
       <button type="button" className="feedback-close" aria-label="关闭问题反馈" onClick={onClose}>×</button>
       <h2 id="feedback-title">问题反馈</h2>
       <div className="feedback-tabs" role="tablist" aria-label="反馈功能">

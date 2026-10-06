@@ -110,7 +110,7 @@ async function activeStudents(db: D1Database, date: string): Promise<StudentRow[
             students.group_number, ${templateExclusionSql("?1")},
             students.attendance_order, accounts.is_active
      FROM students JOIN accounts ON accounts.id = students.account_id
-     WHERE accounts.role = 'student'
+     WHERE accounts.role = 'student' AND accounts.is_active = 1
      ORDER BY students.attendance_order`,
   ).bind(date).all<StudentRow>();
   return results;
@@ -567,7 +567,7 @@ export async function handleAttendanceRoute(request: Request, env: Env): Promise
       const records = await (start && end ? recordsQuery.bind(start, end) : recordsQuery).all<{ sessionId: string; studentNumber: string; status: AttendanceStatus; examPreparation: number; date: string }>();
       const students = await env.DB.prepare(`SELECT accounts.student_number AS studentNumber, accounts.display_name AS name,
         students.gender, ${templateExclusionSql("?1")}
-        FROM students JOIN accounts ON accounts.id = students.account_id WHERE accounts.role = 'student'
+        FROM students JOIN accounts ON accounts.id = students.account_id WHERE accounts.role = 'student' AND accounts.is_active = 1
         ORDER BY students.attendance_order`).bind(beijingDate(new Date())).all<{ studentNumber: string; name: string; gender: string; exam_preparation: number }>();
       return Response.json({ students: students.results.map((student) => ({ studentNumber: student.studentNumber, name: student.name,
         gender: student.gender, excluded: student.exam_preparation === 1 })), sessions: sessions.results, records: records.results.map((record) => ({

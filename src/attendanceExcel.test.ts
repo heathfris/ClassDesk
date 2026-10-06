@@ -1,6 +1,6 @@
 import ExcelJS from "exceljs";
 import { describe, expect, it } from "vitest";
-import { buildAttendanceWorkbook } from "./attendanceExcel";
+import { buildAttendanceWorkbook, buildDefaultAttendanceWorkbook } from "./attendanceExcel";
 
 async function template() {
   const workbook = new ExcelJS.Workbook();
@@ -42,6 +42,32 @@ describe("attendance template export", () => {
     expect(reopened.worksheets[0].getCell("Q3").value).toBe("请假");
     expect(reopened.worksheets[0].getCell("R3").value).toBe("null");
   });
+  it("reopens all attendance states with the original blank-present rule and updated exemption heading", async () => {
+    const result = await buildDefaultAttendanceWorkbook({
+      students: [
+        { studentNumber: "20230001", name: "模拟已到", gender: "male", excluded: false },
+        { studentNumber: "20230002", name: "模拟未到", gender: "female", excluded: false },
+        { studentNumber: "20230003", name: "模拟请假", gender: "male", excluded: false },
+        { studentNumber: "20230004", name: "模拟免考勤", gender: "male", excluded: true },
+      ],
+      sessions: [{ id: "s1", date: "2026-10-06", period: "morning" }],
+      records: [
+        { sessionId: "s1", studentNumber: "20230001", status: "present", excluded: false },
+        { sessionId: "s1", studentNumber: "20230002", status: "absent", excluded: false },
+        { sessionId: "s1", studentNumber: "20230003", status: "leave", excluded: false },
+      ],
+    });
+    const reopened = new ExcelJS.Workbook(); await reopened.xlsx.load(result.buffer);
+    const sheet = reopened.worksheets[0];
+    expect(sheet.getCell("E3").value).toBeNull();
+    expect(sheet.getCell("E4").value).toBe("未到");
+    expect(sheet.getCell("E5").value).toBe("请假");
+    expect(sheet.getCell("F3").value).toBe("null");
+    expect(sheet.getCell("A6").value).toBe("*考公考研/长期请假：");
+    expect(sheet.getCell("E7").value).toBeNull();
+    expect(sheet.getCell("F7").value).toBeNull();
+  });
+
   it("does not export an empty attendance range", async () => {
     await expect(buildAttendanceWorkbook(await template(), "班级.xlsx", { sessions: [], records: [] })).rejects.toThrow("没有考勤场次");
   });
