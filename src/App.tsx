@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FormEvent, PointerEvent } from "react";
 import { version } from "../package.json";
 
@@ -41,13 +41,15 @@ async function api(path: string, init?: RequestInit) {
 function Login({ onLogin }: { onLogin: (account: Account) => void }) {
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const cardRef = useRef<HTMLElement>(null);
 
-  function moveCard(event: PointerEvent<HTMLDivElement>) {
+  function moveCard(event: PointerEvent<HTMLElement>) {
     if (event.pointerType !== "mouse" || !window.matchMedia("(hover: hover) and (pointer: fine)").matches || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const bounds = event.currentTarget.getBoundingClientRect();
     const x = Math.max(-1, Math.min(1, (event.clientX - bounds.left) / bounds.width * 2 - 1));
     const y = Math.max(-1, Math.min(1, (event.clientY - bounds.top) / bounds.height * 2 - 1));
-    const card = event.currentTarget.firstElementChild as HTMLElement;
+    const card = cardRef.current;
+    if (!card) return;
     card.style.setProperty("--tilt-x", `${-y * 5}deg`);
     card.style.setProperty("--tilt-y", `${x * 7}deg`);
     card.style.setProperty("--shine-x", `${(x + 1) * 50}%`);
@@ -56,8 +58,9 @@ function Login({ onLogin }: { onLogin: (account: Account) => void }) {
     card.style.setProperty("--shine-opacity", ".65");
   }
 
-  function resetCard(event: PointerEvent<HTMLDivElement>) {
-    const card = event.currentTarget.firstElementChild as HTMLElement;
+  function resetCard() {
+    const card = cardRef.current;
+    if (!card) return;
     card.style.setProperty("--tilt-x", "0deg");
     card.style.setProperty("--tilt-y", "0deg");
     card.style.setProperty("--shine-opacity", "0");
@@ -82,10 +85,10 @@ function Login({ onLogin }: { onLogin: (account: Account) => void }) {
   }
 
   return (
-    <main className="login-shell">
-      <div className="login-brand"><span className="login-version">v{version}</span><strong>ClassDesk</strong></div>
-      <div className="login-card-stage" onPointerMove={moveCard} onPointerLeave={resetCard} onPointerCancel={resetCard}>
-      <section className="login-panel" aria-label="账号登录">
+    <main className="login-shell" onPointerMove={moveCard} onPointerLeave={resetCard} onPointerCancel={resetCard}>
+      <div className="login-brand"><strong>ClassDesk</strong><span className="login-version">v{version}</span></div>
+      <div className="login-card-stage">
+      <section ref={cardRef} className="login-panel" aria-label="账号登录">
         <form onSubmit={submit}>
           <h2>登录</h2>
           <label>学号或邮箱<input name="identifier" autoComplete="username" required /></label>
