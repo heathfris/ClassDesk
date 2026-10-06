@@ -2,9 +2,9 @@
 
 ## 当前状态
 
-界面和后端已支持反馈邮件，但收件邮箱与 Cloudflare 邮件绑定尚未配置。未启用时接口返回 503，保留弹窗中的输入，不显示虚假的发送成功。
+界面和后端已支持反馈邮件。用户于 2026-10-06 确认收件邮箱已验证；测试 Worker 已设置发件和收件地址 secret，并配置邮件绑定。未启用时接口返回 503，保留弹窗中的输入。
 
-本次用户要求邮件配置留到最后，因此没有启用邮件服务、修改域名 DNS、添加收件人或发送真实邮件。当前 Wrangler OAuth 缺少 `email_routing:write` 和 `email_sending:write` 权限，只读查询被 Cloudflare 拒绝。
+Email Routing 和收件地址验证由用户在控制台完成。本机 Wrangler 的邮件管理查询仍被拒绝，因此通过测试 Worker 的实际发送结果验收；不自动修改 DNS 或生产配置。
 
 ## 用户在控制台操作
 
@@ -22,14 +22,14 @@
 "send_email": [
   {
     "name": "FEEDBACK_EMAIL",
-    "destination_address": "<verified-recipient>"
+    "allowed_sender_addresses": ["feedback@classdesk.date"]
   }
 ]
 ```
 
 - `FEEDBACK_FROM`：发件地址，例如 `feedback@classdesk.date`，域名必须已启用 Email Routing。
 - `FEEDBACK_TO`：用户确认并已验证的收件邮箱。
-- 收件邮箱不放在前端资源、真实资料不写入仓库；可使用 Worker secret 保存地址。绑定仅允许指定收件地址。
+- 收件邮箱不放在前端资源、真实资料不写入仓库；可使用 Worker secret 保存地址。绑定限制发件地址；后端固定读取收件 secret，客户端不能指定收件人。Cloudflare 仅允许发送到账号内已验证的目标地址。
 - 重新部署后，使用用户明确授权的测试反馈验证邮箱收件；Workers 邮件服务接受请求不等于最终收件箱送达。
 
 ## 数据与额度
