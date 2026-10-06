@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { useCardReflection } from "./useCardReflection";
 
-export default function FeedbackDialog({ name, role, page, onClose }: { name: string; role: string; page: string; onClose: () => void }) {
+export default function FeedbackDialog({ page, onClose }: { page: string; onClose: () => void }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const { cardRef, moveCard, resetCard } = useCardReflection();
   const [description, setDescription] = useState("");
@@ -34,10 +34,9 @@ export default function FeedbackDialog({ name, role, page, onClose }: { name: st
       <button type="button" className="feedback-close" aria-label="关闭问题反馈" disabled={submitting} onClick={onClose}>×</button>
       <h2 id="feedback-title">问题反馈</h2>
       {sent ? <div className="feedback-success"><p role="status">反馈已发送，谢谢你的帮助。</p><button type="button" className="primary" onClick={onClose}>完成</button></div> : <form onSubmit={submit}>
-        <p className="feedback-identity">{name} · {role}</p>
-        <label htmlFor="feedback-description">问题描述</label>
-        <textarea id="feedback-description" autoFocus disabled={submitting} value={description} onChange={(event) => setDescription(event.target.value)} maxLength={2000} required placeholder="例如：在哪个页面，做了什么操作，出现了什么问题。" />
-        <div className="feedback-hint"><span>将附上你的姓名与当前页面，发送给管理员。</span><span>{description.length}/2000</span></div>
+        <label htmlFor="feedback-description">问题或优化建议</label>
+        <textarea id="feedback-description" autoFocus disabled={submitting} value={description} onChange={(event) => setDescription(event.target.value)} maxLength={2000} required placeholder="可以描述遇到的问题，也可以告诉我们你希望优化的地方或想增加的功能。" />
+        <div className="feedback-hint"><span>{description.length}/2000</span></div>
         {error && <p className="error" role="alert">{error}</p>}
         <button className="primary" disabled={submitting || !description.trim()}>{submitting ? "发送中…" : "提交反馈"}</button>
       </form>}

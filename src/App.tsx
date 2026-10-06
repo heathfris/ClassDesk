@@ -194,7 +194,7 @@ function Dashboard({ account, onLogout, logoutError }: { account: Account; onLog
         {isAdmin && view === "students" && <StudentManagement />}
       </section>
       {changingPassword && <ChangePassword onClose={() => setChangingPassword(false)} />}
-      {feedbackOpen && <FeedbackDialog name={account.displayName} role={roleLabel} page={currentLabel} onClose={() => setFeedbackOpen(false)} />}
+      {feedbackOpen && <FeedbackDialog page={currentLabel} onClose={() => setFeedbackOpen(false)} />}
     </main>
   );
 }
