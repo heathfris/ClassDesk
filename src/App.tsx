@@ -61,14 +61,9 @@ function Login({ onLogin }: { onLogin: (account: Account) => void }) {
 
   return (
     <main className="login-shell">
-      <section className="brand-panel" aria-label="ClassDesk 介绍">
-        <p className="eyebrow">潍坊学院 · 数字媒体技术</p>
-        <div><h1>ClassDesk</h1><p className="brand-copy">把点名、收取和整理，放回一张安静的课桌。</p></div>
-        <div className="record-mark"><strong>36</strong><span>CLASS RECORDS</span></div>
-      </section>
+      <div className="login-brand">ClassDesk</div>
       <section className="login-panel">
         <form onSubmit={submit}>
-          <p className="section-index">01 / 登录</p>
           <h2>欢迎回来</h2>
           <p className="muted">使用班级分配的账号进入工作台。</p>
           <label>学号或邮箱<input name="identifier" autoComplete="username" required /></label>

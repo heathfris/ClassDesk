@@ -78,6 +78,36 @@ const studentRows = [
 ];
 
 describe("attendance routes", () => {
+  it.each([null, "student"] as const)("protects attendance exports and template exemptions for role %s", async (role) => {
+    const fixture = database(role);
+    const headers = { Cookie: "classdesk_session=test", Origin: "https://classdesk.test", "Content-Type": "application/json" };
+    const exportResponse = await handleAttendanceRoute(new Request("https://classdesk.test/api/attendance/export", { headers }), { DB: fixture.db } as Env);
+    const policyResponse = await handleAttendanceRoute(new Request("https://classdesk.test/api/attendance/template-policy", { method: "POST", headers, body: JSON.stringify({ studentNumbers: ["20230002"] }) }), { DB: fixture.db } as Env);
+    expect(exportResponse?.status).toBe(role ? 403 : 401);
+    expect(policyResponse?.status).toBe(role ? 403 : 401);
+    expect(fixture.statements.some((statement) => statement.sql.includes("INSERT INTO app_settings"))).toBe(false);
+  });
+
+  it("rejects invalid export date ranges before reading attendance records", async () => {
+    const fixture = database("owner");
+    for (const params of ["?start=2026-10-06", "?start=2026-10-06&end=2026-10-05", "?start=bad&end=2026-10-05"]) {
+      const response = await handleAttendanceRoute(new Request(`https://classdesk.test/api/attendance/export${params}`, { headers: { Cookie: "classdesk_session=test" } }), { DB: fixture.db } as Env);
+      expect(response?.status).toBe(400);
+    }
+    expect(fixture.statements.some((statement) => statement.sql.includes("FROM attendance_records"))).toBe(false);
+  });
+
+  it("stores template exclusions without altering student profiles or historical attendance", async () => {
+    const fixture = database("teacher");
+    const response = await handleAttendanceRoute(new Request("https://classdesk.test/api/attendance/template-policy", {
+      method: "POST", headers: { Origin: "https://classdesk.test", Cookie: "classdesk_session=test", "Content-Type": "application/json" },
+      body: JSON.stringify({ studentNumbers: ["20230002", "20230002"] }),
+    }), { DB: fixture.db } as Env);
+    expect(response?.status).toBe(200);
+    const update = fixture.statements.find((statement) => statement.sql.includes("INSERT INTO app_settings"));
+    expect(JSON.parse(update!.args[0] as string).studentNumbers).toEqual(["20230002"]);
+    expect(fixture.statements.some((statement) => /UPDATE students|DELETE FROM attendance|UPDATE attendance_records/.test(statement.sql))).toBe(false);
+  });
   it.each(["owner", "teacher"] as const)("allows %s to delete one session and audit the deletion", async (role) => {
     const fixture = database(role);
     const batch = vi.spyOn(fixture.db, "batch");

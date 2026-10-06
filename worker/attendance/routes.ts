@@ -97,15 +97,22 @@ async function findSession(db: D1Database, date: string, period: AttendancePerio
   ).bind(date, period).first<SessionRow>();
 }
 
-async function activeStudents(db: D1Database): Promise<StudentRow[]> {
+function templateExclusionSql(dateParameter: string) {
+  return `CASE WHEN accounts.student_number IN (
+    SELECT value FROM json_each(COALESCE((SELECT value FROM app_settings WHERE key = 'attendance.template_exemptions'), '{"studentNumbers":[]}'), '$.studentNumbers')
+  ) AND ${dateParameter} >= (SELECT json_extract(value, '$.effectiveFrom') FROM app_settings WHERE key = 'attendance.template_exemptions')
+  THEN 1 ELSE students.exam_preparation END AS exam_preparation`;
+}
+
+async function activeStudents(db: D1Database, date: string): Promise<StudentRow[]> {
   const { results } = await db.prepare(
     `SELECT students.id, accounts.display_name, accounts.student_number,
-            students.group_number, students.exam_preparation,
+            students.group_number, ${templateExclusionSql("?1")},
             students.attendance_order, accounts.is_active
      FROM students JOIN accounts ON accounts.id = students.account_id
      WHERE accounts.role = 'student'
      ORDER BY students.attendance_order`,
-  ).all<StudentRow>();
+  ).bind(date).all<StudentRow>();
   return results;
 }
 
@@ -120,7 +127,7 @@ async function attendanceRecords(db: D1Database, sessionId: string): Promise<Rec
 async function readAttendance(db: D1Database, date: string, period: AttendancePeriod): Promise<Response> {
   const session = await findSession(db, date, period);
   if (!session) throw new HttpError(404, "该考勤场次尚未创建");
-  const [students, records] = await Promise.all([activeStudents(db), attendanceRecords(db, session.id)]);
+  const [students, records] = await Promise.all([activeStudents(db, date), attendanceRecords(db, session.id)]);
   const recordByStudent = new Map(records.map((record) => [record.student_id, record]));
   return Response.json({
     session: sessionJson(session),
@@ -221,7 +228,7 @@ async function createAttendanceSession(db: D1Database, account: CurrentAccount, 
        checkin_center_longitude, checkin_center_label, checkin_radius_m
      ) VALUES (?1, ?2, ?3, 'open', ?4, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 75)`,
   ).bind(id, date, period, now, mode, opensAt, closesAt, centerLatitude, centerLongitude, centerLabel)];
-  for (const student of await activeStudents(db)) {
+  for (const student of await activeStudents(db, date)) {
     if (isAttendanceExcluded({ examPreparation: student.exam_preparation === 1 }, date)) continue;
     statements.push(db.prepare(
       `INSERT INTO attendance_records (
@@ -265,21 +272,21 @@ function beijingDate(date: Date): string {
   }).format(date);
 }
 
-async function studentProfile(db: D1Database, accountId: string): Promise<StudentRow | null> {
+async function studentProfile(db: D1Database, accountId: string, date: string): Promise<StudentRow | null> {
   return db.prepare(
     `SELECT students.id, accounts.display_name, accounts.student_number,
-            students.group_number, students.exam_preparation,
+            students.group_number, ${templateExclusionSql("?2")},
             students.attendance_order, accounts.is_active
      FROM students JOIN accounts ON accounts.id = students.account_id
      WHERE accounts.id = ?1 AND accounts.role = 'student' AND accounts.is_active = 1`,
-  ).bind(accountId).first<StudentRow>();
+  ).bind(accountId, date).first<StudentRow>();
 }
 
 async function studentCheckInTasks(db: D1Database, account: CurrentAccount): Promise<Response> {
   const now = new Date();
   const nowIso = now.toISOString();
   const date = beijingDate(now);
-  const student = await studentProfile(db, account.id);
+  const student = await studentProfile(db, account.id, date);
   if (!student || isAttendanceExcluded({ examPreparation: student.exam_preparation === 1 }, date)) {
     return Response.json({ tasks: [] });
   }
@@ -320,7 +327,7 @@ async function studentCheckIn(db: D1Database, account: CurrentAccount, sessionId
      FROM attendance_sessions WHERE id = ?1`,
   ).bind(sessionId).first<SessionRow>();
   if (!session || session.mode !== "geolocation") throw new HttpError(404, "定位签到任务不存在");
-  const student = await studentProfile(db, account.id);
+  const student = await studentProfile(db, account.id, session.attendance_date);
   if (!student || isAttendanceExcluded({ examPreparation: student.exam_preparation === 1 }, session.attendance_date)) {
     throw new HttpError(403, "当前账号不在本场考勤名单中");
   }
@@ -391,7 +398,7 @@ async function updateAttendance(db: D1Database, account: CurrentAccount, session
   if (!Array.isArray(body.records)) throw new HttpError(400, "考勤记录格式无效");
   if (body.completed !== undefined && typeof body.completed !== "boolean") throw new HttpError(400, "完成状态格式无效");
 
-  const students = await activeStudents(db);
+  const students = await activeStudents(db, session.attendance_date);
   const studentById = new Map(students.map((student) => [student.id, student]));
   const currentRecords = await attendanceRecords(db, sessionId);
   const currentByStudent = new Map(currentRecords.map((record) => [record.student_id, record]));
@@ -509,11 +516,13 @@ export async function handleAttendanceRoute(request: Request, env: Env): Promise
     }
   }
   const isCollection = url.pathname === "/api/attendance";
+  const isExport = url.pathname === "/api/attendance/export";
+  const isTemplatePolicy = url.pathname === "/api/attendance/template-policy";
   const isSessions = url.pathname === "/api/attendance/sessions";
   const isStudentCheckInTasks = url.pathname === "/api/attendance/check-in";
   const checkInMatch = url.pathname.match(/^\/api\/attendance\/([^/]+)\/check-in$/);
   const match = url.pathname.match(/^\/api\/attendance\/([^/]+)$/);
-  if (!isCollection && !isSessions && !isStudentCheckInTasks && !checkInMatch && !match) return null;
+  if (!isTemplatePolicy && !isExport && !isCollection && !isSessions && !isStudentCheckInTasks && !checkInMatch && !match) return null;
   try {
     if (request.method !== "GET") requireSameOrigin(request);
     if (isStudentCheckInTasks && request.method === "GET") {
@@ -525,6 +534,42 @@ export async function handleAttendanceRoute(request: Request, env: Env): Promise
       return await studentCheckIn(env.DB, account, checkInMatch[1], await readJsonObject(request));
     }
     const account = await managerFor(env.DB, request);
+    if (isExport && request.method === "POST") {
+      await auditStatement(env.DB, { actorId: account.id, action: "attendance.export", targetType: "attendance", targetId: null, result: "success" }).run();
+      return Response.json({ ok: true });
+    }
+    if (isTemplatePolicy && request.method === "POST") {
+      const body = await readJsonObject(request);
+      if (!Array.isArray(body.studentNumbers) || body.studentNumbers.length > 100 || body.studentNumbers.some((value) => typeof value !== "string" || !/^\d{4,20}$/.test(value))) throw new HttpError(400, "模板免考勤名单无效");
+      const studentNumbers = [...new Set(body.studentNumbers as string[])].sort();
+      const existing = await env.DB.prepare("SELECT value FROM app_settings WHERE key = 'attendance.template_exemptions'").first<{ value: string }>();
+      if (existing && JSON.stringify(JSON.parse(existing.value).studentNumbers) === JSON.stringify(studentNumbers)) return Response.json({ ok: true });
+      const now = new Date();
+      await env.DB.batch([
+        env.DB.prepare("INSERT INTO app_settings (key, value, updated_at) VALUES ('attendance.template_exemptions', ?1, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at").bind(JSON.stringify({ studentNumbers, effectiveFrom: beijingDate(now) }), now.toISOString()),
+        auditStatement(env.DB, { actorId: account.id, action: "attendance.template.exemptions.update", targetType: "setting", targetId: "attendance.template_exemptions", result: "success", metadata: { excludedCount: studentNumbers.length, effectiveFrom: beijingDate(now) } }),
+      ]);
+      return Response.json({ ok: true });
+    }
+    if (isExport && request.method === "GET") {
+      const start = url.searchParams.get("start");
+      const end = url.searchParams.get("end");
+      if ((start === null) !== (end === null)) throw new HttpError(400, "请同时选择导出开始和结束日期");
+      if (start && end && (readDate(start) > readDate(end))) throw new HttpError(400, "开始日期不能晚于结束日期");
+      const bounds = start && end ? " WHERE attendance_date >= ?1 AND attendance_date <= ?2" : "";
+      const query = env.DB.prepare(`SELECT id, attendance_date AS date, period FROM attendance_sessions${bounds} ORDER BY attendance_date, period`);
+      const sessions = await (start && end ? query.bind(start, end) : query).all<{ id: string; date: string; period: AttendancePeriod }>();
+      const recordsQuery = env.DB.prepare(`SELECT r.session_id AS sessionId, a.student_number AS studentNumber, r.status,
+        s.exam_preparation AS examPreparation, x.attendance_date AS date
+        FROM attendance_records r JOIN attendance_sessions x ON x.id = r.session_id
+        JOIN students s ON s.id = r.student_id JOIN accounts a ON a.id = s.account_id
+        ${start && end ? "WHERE x.attendance_date >= ?1 AND x.attendance_date <= ?2" : ""}`);
+      const records = await (start && end ? recordsQuery.bind(start, end) : recordsQuery).all<{ sessionId: string; studentNumber: string; status: AttendanceStatus; examPreparation: number; date: string }>();
+      return Response.json({ sessions: sessions.results, records: records.results.map((record) => ({
+        sessionId: record.sessionId, studentNumber: record.studentNumber, status: record.status,
+        excluded: isAttendanceExcluded({ examPreparation: record.examPreparation === 1 }, record.date),
+      })) });
+    }
     if (isCollection && request.method === "GET") {
       return await readAttendance(env.DB, readDate(url.searchParams.get("date")), readPeriod(url.searchParams.get("period")));
     }
