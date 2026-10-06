@@ -286,7 +286,7 @@ export default function Attendance() {
 
   return <section className="attendance-module">
     <div className="attendance-export-controls">
-      <div><strong>导出考勤表</strong><p className="muted">默认全部记录；可选择日期范围。点击直接下载原模板格式的 Excel，免考勤学生保留在表中并留空。</p></div>
+      <div><strong>导出考勤表</strong><p className="muted">默认全部记录；可选择日期范围。点击直接下载原模板格式的 Excel，免考勤学生保留在表中并留空。已到留空，缺勤写“未到”，请假写“请假”。</p></div>
       <div className="attendance-export-fields">
         <label>开始日期<input aria-label="导出开始日期" type="date" value={exportStart} onChange={(event) => setExportStart(event.target.value)} /></label>
         <label>结束日期<input aria-label="导出结束日期" type="date" value={exportEnd} onChange={(event) => setExportEnd(event.target.value)} /></label>
@@ -294,6 +294,7 @@ export default function Attendance() {
         <button type="button" className="primary" disabled={exporting} onClick={() => void exportAttendance()}>{exporting ? "导出中…" : "导出 Excel"}</button>
       </div>
     </div>
+    <div className={`attendance-top-row${session ? " has-session" : ""}`}>
     <div className="attendance-controls">
       <label>日期<input aria-label="日期" type="date" value={date} onChange={(event) => setDate(event.target.value)} /></label>
       <label>考勤时段<select aria-label="考勤时段" value={period} onChange={(event) => setPeriod(event.target.value as AttendancePeriod)}>
@@ -303,6 +304,15 @@ export default function Attendance() {
       {session && <span className={`attendance-session-state ${session.status}`}>
         {session.status === "completed" ? "已完成点名" : session.mode === "geolocation" ? "定位签到进行中" : "尚未完成"}
       </span>}
+    </div>
+      {!loading && !session && <div className="module-placeholder attendance-create-card">
+        <h2>{isWeekend(date) ? "周末尚未创建考勤场次" : "尚未创建考勤场次"}</h2>
+        <p>选择手动点名或定位签到，签到半径为 75 米。</p>
+        {!creatingMode && <div className="attendance-actions attendance-create-actions">
+          <button className="secondary" type="button" disabled={saving} onClick={() => void createSession("manual")}>创建手动点名</button>
+          <button className="primary" type="button" disabled={saving} onClick={() => setCreatingMode("geolocation")}>配置定位签到</button>
+        </div>}
+      </div>}
     </div>
     {error && <div className="error" role="alert">{error}</div>}
     {message && <div className="success" role="status">{message}</div>}
@@ -328,13 +338,7 @@ export default function Attendance() {
         </div>
         <AttendanceMap center={session.centerLatitude !== null && session.centerLongitude !== null ? { latitude: session.centerLatitude, longitude: session.centerLongitude } : null} readOnly />
       </div>}
-      {creatingMode === "geolocation" && <LocationCheckInForm
-        center={centerLatitude && centerLongitude ? { latitude: Number(centerLatitude), longitude: Number(centerLongitude) } : null}
-        centerLabel={centerLabel} opensAt={opensAt} closesAt={closesAt} saving={saving}
-        onCenterSelect={selectCenter} onCenterLabelChange={setCenterLabel}
-        onOpensAtChange={setOpensAt} onClosesAtChange={setClosesAt}
-        onCancel={() => setCreatingMode(null)} onPublish={() => void createSession("geolocation")}
-      />}
+
       <div className="attendance-list">
         <table><thead><tr><th>序号</th><th>学生</th><th>组别</th><th>状态</th>{session.mode === "geolocation" && <th>记录来源</th>}</tr></thead><tbody>
           {students.map((student) => <tr key={student.id} className={student.excluded ? "attendance-excluded" : undefined}>
@@ -344,13 +348,7 @@ export default function Attendance() {
           </tr>)}
         </tbody></table>
       </div>
-    </> : <div className="module-placeholder">
-      <h2>{isWeekend(date) ? "周末尚未创建考勤场次" : "尚未创建考勤场次"}</h2>
-      <p>选择本场使用手动点名，或发布一场定位签到任务。定位范围半径为 75 米。</p>
-      {!creatingMode && <div className="attendance-actions attendance-create-actions">
-        <button className="secondary" type="button" disabled={saving} onClick={() => void createSession("manual")}>创建手动点名</button>
-        <button className="primary" type="button" disabled={saving} onClick={() => setCreatingMode("geolocation")}>配置定位签到</button>
-      </div>}
+    </> : null}
       {creatingMode === "geolocation" && <LocationCheckInForm
         center={centerLatitude && centerLongitude ? { latitude: Number(centerLatitude), longitude: Number(centerLongitude) } : null}
         centerLabel={centerLabel} opensAt={opensAt} closesAt={closesAt} saving={saving}
@@ -358,6 +356,5 @@ export default function Attendance() {
         onOpensAtChange={setOpensAt} onClosesAtChange={setClosesAt}
         onCancel={() => setCreatingMode(null)} onPublish={() => void createSession("geolocation")}
       />}
-    </div>}
   </section>;
 }

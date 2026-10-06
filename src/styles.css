@@ -470,3 +470,12 @@ button:focus-visible, a:focus-visible { outline-color: var(--blue); }
 .roster-grid[hidden] { display: none; }
 .student-option { min-width: 0; grid-template-columns: 18px minmax(0, 1fr); }
 .student-option span { min-width: 0; overflow-wrap: anywhere; }
+
+.attendance-top-row { display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); gap: 20px; align-items: stretch; }
+.attendance-top-row.has-session { grid-template-columns: 1fr; }
+.attendance-top-row .attendance-controls { min-width: 0; align-content: center; }
+.attendance-create-card { min-width: 0; padding: 24px; text-align: left; }
+.attendance-create-card h2 { margin-top: 0; font-size: 20px; }
+.attendance-create-card p { margin: 10px 0; font-size: 14px; }
+.attendance-create-card .attendance-create-actions { justify-content: flex-start; margin-top: 16px; }
+@media (max-width: 900px) { .attendance-top-row { grid-template-columns: 1fr; } }
