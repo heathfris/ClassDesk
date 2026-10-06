@@ -45,4 +45,4 @@ Email Routing 和收件地址验证由用户在控制台完成。本机 Wrangler
 
 ## 主线配置声明与生产上线
 
-`wrangler.jsonc` 已包含与测试相同的反馈邮件绑定声明，但没有收件 secret，也不复制测试 Worker 的 secrets。合入 `main` 不代表生产已启用反馈邮件。上线时需在生产 Worker 单独设置 `FEEDBACK_FROM` / `FEEDBACK_TO`，应用 `0014_feedback_records.sql`，按单独授权部署并验收。
+`wrangler.jsonc` 已包含与测试相同的反馈邮件绑定声明，但没有收件 secret，也不复制测试 Worker 的 secrets。Cloudflare Workers Builds 会在 `main` 更新后自动部署。合并前需在生产 Worker 单独设置 `FEEDBACK_FROM` / `FEEDBACK_TO`，应用 `0014_feedback_records.sql`，按单独授权部署并验收。
