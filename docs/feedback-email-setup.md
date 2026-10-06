@@ -41,3 +41,8 @@ Email Routing 和收件地址验证由用户在控制台完成。本机 Wrangler
 - 官方当前说明：发给已验证目标地址在免费计划也免费，不计邮件套餐额度；Workers Free 每天 100,000 次动态请求，D1 每天 5,000,000 行读、100,000 行写。100 次反馈约 100 次 Worker 请求，通常约 400 次业务行写（节流、记录插入、状态更新和审计，不含记录淘汰、索引维护及会话续期），不使用 R2。
 
 来源：[Email Service pricing](https://developers.cloudflare.com/email-service/platform/pricing/)、[Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/)、[Send bindings](https://developers.cloudflare.com/email-service/configuration/send-bindings/)。
+
+
+## 主线配置声明与生产上线
+
+`wrangler.jsonc` 已包含与测试相同的反馈邮件绑定声明，但没有收件 secret，也不复制测试 Worker 的 secrets。合入 `main` 不代表生产已启用反馈邮件。上线时需在生产 Worker 单独设置 `FEEDBACK_FROM` / `FEEDBACK_TO`，应用 `0014_feedback_records.sql`，按单独授权部署并验收。

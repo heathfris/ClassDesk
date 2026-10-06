@@ -172,3 +172,10 @@ Cloudflare 当前建议新项目使用 Workers Static Assets。静态页面可�
 - [R2 pricing](https://developers.cloudflare.com/r2/pricing/)
 - [R2 presigned URLs](https://developers.cloudflare.com/r2/api/s3/presigned-urls/)
 - [R2 CORS](https://developers.cloudflare.com/r2/buckets/cors/)
+
+
+## 2026-10-06 主线合入与环境边界
+
+本次将隔离测试中实现的功能代码、考勤模板格式和默认地点配置合入主线。Git 合并不迁移测试 D1/R2 内容：各环境在运行时读取自己的账号、学生、作业、考勤和反馈记录。模板格式没有姓名、学号或签到结果；共享默认地点为天一楼 WGS-84 36.714280 / 119.177591，签到半径 75 米、允许定位误差 150 米。
+
+PR / main CI 仅安装依赖、运行测试和构建，不使用 Cloudflare secrets、不导入测试 seed、不部署。生产启用本批功能需独立应用 0012–0014 结构迁移、配置生产高德及邮件 secrets 和部署；本轮合并不执行这些云操作。

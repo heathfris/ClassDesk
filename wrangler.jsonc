@@ -11,6 +11,12 @@
   "vars": {
     "R2_BUCKET_NAME": "classdesk-submissions"
   },
+  "send_email": [
+    {
+      "name": "FEEDBACK_EMAIL",
+      "allowed_sender_addresses": ["feedback@classdesk.date"]
+    }
+  ],
   "d1_databases": [
     {
       "binding": "DB",

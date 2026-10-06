@@ -219,7 +219,7 @@ describe("ClassDesk role-aware shell", () => {
     render(<App />);
 
     expect(await screen.findByRole("heading", { name: "练习" })).not.toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "作业" }));
+    fireEvent.click(screen.getByRole("button", { name: /^作业/ }));
     expect(await screen.findByRole("heading", { name: "作业" })).not.toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "测试" }));
     expect(await screen.findByRole("heading", { name: "测试" })).not.toBeNull();
@@ -243,7 +243,7 @@ describe("ClassDesk role-aware shell", () => {
     render(<App />);
 
     expect(await screen.findByText("练习中任务")).not.toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "作业" }));
+    fireEvent.click(screen.getByRole("button", { name: /^作业/ }));
 
     expect(await screen.findByText("作业中任务")).not.toBeNull();
     expect(screen.queryByText("练习中任务")).not.toBeNull();
