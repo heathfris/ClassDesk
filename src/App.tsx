@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import type { FormEvent, PointerEvent } from "react";
+import { useEffect, useState } from "react";
+import type { FormEvent } from "react";
 import { version } from "../package.json";
 
 import Assignments from "./Assignments";
@@ -9,6 +9,8 @@ import GroupSubmissions from "./GroupSubmissions";
 import StudentManagement from "./StudentManagement";
 import StudentAttendance from "./StudentAttendance";
 import SubmissionStatus from "./SubmissionStatus";
+import FeedbackDialog from "./FeedbackDialog";
+import { useCardReflection } from "./useCardReflection";
 
 type Account = {
   id: string;
@@ -38,33 +40,10 @@ async function api(path: string, init?: RequestInit) {
   return body;
 }
 
-function Login({ onLogin }: { onLogin: (account: Account) => void }) {
+function Login({ onLogin, leaving = false }: { onLogin: (account: Account) => void; leaving?: boolean }) {
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const cardRef = useRef<HTMLElement>(null);
-
-  function moveCard(event: PointerEvent<HTMLElement>) {
-    if (event.pointerType !== "mouse" || !window.matchMedia("(hover: hover) and (pointer: fine)").matches || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const bounds = event.currentTarget.getBoundingClientRect();
-    const x = Math.max(-1, Math.min(1, (event.clientX - bounds.left) / bounds.width * 2 - 1));
-    const y = Math.max(-1, Math.min(1, (event.clientY - bounds.top) / bounds.height * 2 - 1));
-    const card = cardRef.current;
-    if (!card) return;
-    card.style.setProperty("--tilt-x", `${-y * 5}deg`);
-    card.style.setProperty("--tilt-y", `${x * 7}deg`);
-    card.style.setProperty("--shine-x", `${(x + 1) * 50}%`);
-    card.style.setProperty("--shine-y", `${(y + 1) * 50}%`);
-    card.style.setProperty("--shine-angle", `${120 + x * 25 - y * 15}deg`);
-    card.style.setProperty("--shine-opacity", ".65");
-  }
-
-  function resetCard() {
-    const card = cardRef.current;
-    if (!card) return;
-    card.style.setProperty("--tilt-x", "0deg");
-    card.style.setProperty("--tilt-y", "0deg");
-    card.style.setProperty("--shine-opacity", "0");
-  }
+  const { cardRef, moveCard, resetCard } = useCardReflection();
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -85,16 +64,16 @@ function Login({ onLogin }: { onLogin: (account: Account) => void }) {
   }
 
   return (
-    <main className="login-shell" onPointerMove={moveCard} onPointerLeave={resetCard} onPointerCancel={resetCard}>
+    <main className="login-shell">
       <div className="login-brand"><strong>ClassDesk</strong><span className="login-version">v{version}</span></div>
-      <div className="login-card-stage">
+      <div className="login-card-stage" onPointerMove={moveCard} onPointerLeave={resetCard} onPointerCancel={resetCard}>
       <section ref={cardRef} className="login-panel" aria-label="账号登录">
         <form onSubmit={submit}>
           <h2>登录</h2>
-          <label>学号或邮箱<input name="identifier" autoComplete="username" required /></label>
-          <label>密码<input name="password" type="password" autoComplete="current-password" required /></label>
+          <label>学号或邮箱<input name="identifier" autoComplete="username" disabled={leaving} required /></label>
+          <label>密码<input name="password" type="password" autoComplete="current-password" disabled={leaving} required /></label>
           {error && <p className="error" role="alert">{error}</p>}
-          <button className="primary" disabled={submitting}>{submitting ? "登录中…" : "登录"}</button>
+          <button className="primary" disabled={submitting || leaving}>{leaving ? "正在进入…" : submitting ? "登录中…" : "登录"}</button>
         </form>
       </section>
       </div>
@@ -147,6 +126,7 @@ function Dashboard({ account, onLogout, logoutError }: { account: Account; onLog
   const isAdmin = account.role !== "student";
   const [view, setView] = useState<WorkspaceView>(isAdmin ? "tasks" : "practice");
   const [changingPassword, setChangingPassword] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
   const studentItems: NavigationItem[] = [
     { id: "practice", label: "练习", enabled: true },
     { id: "homework", label: "作业", enabled: true },
@@ -183,6 +163,7 @@ function Dashboard({ account, onLogout, logoutError }: { account: Account; onLog
           ) : (
             <div className="nav-pending" key={item.id}><span>{item.label}</span><small>后续</small></div>
           ))}
+          <button type="button" onClick={() => setFeedbackOpen(true)}><span>问题反馈</span></button>
         </nav>
         <div className="sidebar-account">
           <span className="account-avatar">{account.displayName.slice(0, 1)}</span>
@@ -213,6 +194,7 @@ function Dashboard({ account, onLogout, logoutError }: { account: Account; onLog
         {isAdmin && view === "students" && <StudentManagement />}
       </section>
       {changingPassword && <ChangePassword onClose={() => setChangingPassword(false)} />}
+      {feedbackOpen && <FeedbackDialog name={account.displayName} role={roleLabel} page={currentLabel} onClose={() => setFeedbackOpen(false)} />}
     </main>
   );
 }
@@ -221,6 +203,13 @@ export default function App() {
   const [account, setAccount] = useState<Account | null>(null);
   const [loading, setLoading] = useState(true);
   const [logoutError, setLogoutError] = useState("");
+  const [curtain, setCurtain] = useState(false);
+
+  useEffect(() => {
+    if (!curtain) return;
+    const timer = window.setTimeout(() => setCurtain(false), 800);
+    return () => window.clearTimeout(timer);
+  }, [curtain]);
 
   useEffect(() => {
     let active = true;
@@ -233,11 +222,21 @@ export default function App() {
     try {
       await api("/api/auth/logout", { method: "POST" });
       setAccount(null);
+      setCurtain(false);
     } catch (reason) {
       setLogoutError(reason instanceof Error ? reason.message : "退出失败，请重试");
     }
   }
 
   if (loading) return <main className="loading">正在打开 ClassDesk…</main>;
-  return account ? <Dashboard account={account} onLogout={logout} logoutError={logoutError} /> : <Login onLogin={setAccount} />;
+  function loggedIn(next: Account) {
+    setCurtain(!window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    setAccount(next);
+  }
+  return <>
+    {account && <Dashboard account={account} onLogout={logout} logoutError={logoutError} />}
+    {(!account || curtain) && <div className={`login-curtain${curtain ? " lifting" : ""}`} onAnimationEnd={(event) => { if (event.target === event.currentTarget) setCurtain(false); }}>
+      <Login onLogin={loggedIn} leaving={curtain} />
+    </div>}
+  </>;
 }
