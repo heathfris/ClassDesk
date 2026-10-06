@@ -46,3 +46,6 @@ Email Routing 和收件地址验证由用户在控制台完成。本机 Wrangler
 ## 主线配置声明与生产上线
 
 `wrangler.jsonc` 已包含与测试相同的反馈邮件绑定声明，但没有收件 secret，也不复制测试 Worker 的 secrets。Cloudflare Workers Builds 会在 `main` 更新后自动部署。合并前需在生产 Worker 单独设置 `FEEDBACK_FROM` / `FEEDBACK_TO`，应用 `0014_feedback_records.sql`，按单独授权部署并验收。
+
+
+2026-10-06 用户授权生产上线后：正式 Worker 已独立设置 `FEEDBACK_FROM` / `FEEDBACK_TO` secrets，正式 D1 已应用 0014。配置与结构已复核；未额外向真实收件人发送验证邮件，实际收件仍由用户提交反馈后确认。

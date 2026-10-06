@@ -179,3 +179,6 @@ Cloudflare 当前建议新项目使用 Workers Static Assets。静态页面可�
 本次将隔离测试中实现的功能代码、考勤模板格式和默认地点配置合入主线。Git 合并不迁移测试 D1/R2 内容：各环境在运行时读取自己的账号、学生、作业、考勤和反馈记录。模板格式没有姓名、学号或签到结果；共享默认地点为天一楼 WGS-84 36.714280 / 119.177591，签到半径 75 米、允许定位误差 150 米。
 
 PR / main GitHub CI 仅安装依赖、运行测试和构建，不使用 Cloudflare secrets、不导入测试 seed、不部署。但 Cloudflare Dashboard 另配置了 Workers Builds：生产分支 `main`，构建 `npm run build`，部署 `npx wrangler deploy`，非生产分支使用 `npx wrangler versions upload`。因此合并 main 会自动触发生产部署。只读核查确认生产尚无 0012–0014 迁移和高德/邮件 secrets，必须先获得生产上线授权并完成这些结构与配置步骤，再合并；不得复制测试数据库或附件。
+
+
+生产上线授权后的状态：0012–0014 已在正式 D1 应用，正式 Worker 的高德/邮件 secrets 已独立配置并保留原 R2 secrets。没有迁入测试记录、附件、seed 或数据库；主分支构建继续使用正式 D1 / R2 绑定。普通 secret 接口受未部署版本限制，改用版本密钥 API 暂存并部署配置版本后，再合并主线。
