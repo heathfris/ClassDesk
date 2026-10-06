@@ -101,6 +101,22 @@ describe("assignment screens", () => {
     expect(screen.getByRole("checkbox", { name: "全选2组" })).toHaveProperty("checked", true);
   });
 
+  it("selects five members and shows the partial group checkbox state", async () => {
+    const members = Array.from({ length: 5 }, (_, i) => ({ ...student, id: `member-${i}`, name: `模拟成员${i}`, defaultExpected: false }));
+    mockApi("draft", "2026-09-15T09:00:00.000Z", members);
+    render(<Assignments role="owner" />);
+    const all = await screen.findByRole("checkbox", { name: "全选1组" });
+    fireEvent.click(all);
+    fireEvent.click(screen.getByRole("button", { name: "展开1组名单" }));
+    for (const member of members) expect(screen.getByRole("checkbox", { name: new RegExp(member.name) })).toHaveProperty("checked", true);
+    fireEvent.click(screen.getByRole("checkbox", { name: /模拟成员0/ }));
+    expect(all).toHaveProperty("checked", false);
+    expect(all).toHaveProperty("indeterminate", true);
+    fireEvent.click(all);
+    expect(all).toHaveProperty("checked", true);
+    expect(all).toHaveProperty("indeterminate", false);
+  });
+
   it("saves the selected student IDs in a draft", async () => {
     const requests = mockApi();
     render(<Assignments role="owner" />);
