@@ -4,6 +4,7 @@ import { handleStudentRoute } from "./students/routes";
 import { cleanupExpiredSubmissions, handleSubmissionRoute } from "./submissions/routes";
 import { handleAttendanceRoute } from "./attendance/routes";
 import { handleLedgerRoute, materializeCompletionLedger } from "./ledger/routes";
+import { handleFeedbackRoute } from "./feedback/routes";
 
 export async function handleRequest(
   request: Request,
@@ -16,6 +17,8 @@ export async function handleRequest(
   }
 
   if (env) {
+    const feedbackResponse = await handleFeedbackRoute(request, env);
+    if (feedbackResponse) return feedbackResponse;
     const authResponse = await handleAuthRoute(request, env);
     if (authResponse) {
       return authResponse;

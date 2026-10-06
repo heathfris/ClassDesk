@@ -2,7 +2,7 @@ name: Deploy test environment
 
 # 仅作用于隔离测试环境:独立 Worker classdesk-test + 独立 D1 classdesk-test +
 # 独立 R2 classdesk-test-submissions,与生产(classdesk / classdesk.date)零共享。
-# 生产部署不走本 workflow,仍为手动、逐次授权。
+# 生产部署不走本 workflow；Cloudflare Workers Builds 在 main 更新后自动部署。
 on:
   push:
     branches: [test]

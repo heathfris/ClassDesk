@@ -12,7 +12,7 @@ interface StudentOption {
   defaultExpected: boolean;
 }
 
-interface Assignment {
+export interface Assignment {
   id: string;
   title: string;
   assignedOn: string;
@@ -114,20 +114,20 @@ function StudentTaskCard({ task, onComplete, canUpload = true }: { task: Assignm
   }
 
   return (
-    <article className="student-task-card">
+    <article className={`student-task-card${task.submission ? " is-submitted" : ""}`}>
       <div className="student-task-head">
         <div>
-          <span className={`task-state ${task.submission ? "submitted" : "pending"}`}>{task.submission ? "已提交" : "待提交"}</span>
+          <span className={`task-state ${task.submission ? "submitted" : "pending"}`}>{task.submission ? "已提交" : canUpload ? "待提交" : "未提交"}</span>
           <h4>{taskName(task)}</h4>
         </div>
       </div>
-      <p className="student-deadline">截止 {new Date(task.dueAt).toLocaleString("zh-CN", { hour12: false })}</p>
+      <p className="student-deadline"><span>截止时间</span> {new Date(task.dueAt).toLocaleString("zh-CN", { hour12: false })}</p>
       {task.note && <p className="task-note">{task.note}</p>}
       <div className="submission-panel">
         {task.submission ? <>
-          <span className="archive-mark">ARCHIVE</span>
+          <span className="archive-mark" aria-hidden="true">↥</span>
           <div><strong title={task.submission.originalFilename}>{task.submission.originalFilename}</strong><span>{formatSize(task.submission.fileSize)} · {new Date(task.submission.submittedAt).toLocaleString("zh-CN", { hour12: false })}</span></div>
-        </> : <p>请选择一个不超过 100 MiB 的压缩包。</p>}
+        </> : <p>{canUpload ? "支持 ZIP、RAR、7Z · 不超过 100 MiB" : "截止前未提交文件"}</p>}
       </div>
       {canUpload && <label className={`upload-button${uploading ? " disabled" : ""}`}>
         {uploading ? "正在上传…" : task.submission ? "重新提交" : "选择压缩包"}
@@ -150,11 +150,11 @@ function StudentAssignments({ assignments, onComplete }: { assignments: Assignme
   return (
     <div className="student-tasks">
       <section className="current-tasks">
-        <div className="student-section-heading"><div><p className="section-index">CURRENT</p><h3>当前任务</h3></div><span>{pending.length} 项 · {submitted} 已交</span></div>
+        <div className="student-section-heading"><div><p className="section-index">待办与提交</p><h3>当前任务</h3></div><span>{pending.length} 项 · {submitted} 已交</span></div>
         {pending.length ? <div className="student-task-list">{pending.map((task) => <StudentTaskCard key={task.id} task={task} onComplete={onComplete} />)}</div> : <p className="empty">当前没有进行中的任务。</p>}
       </section>
       <section className="recent-tasks">
-        <div className="student-section-heading"><div><p className="section-index">RECENT</p><h3>近期截止记录</h3></div><span>近 48 小时</span></div>
+        <div className="student-section-heading"><div><p className="section-index">提交记录</p><h3>近期截止记录</h3></div><span>近 48 小时</span></div>
         {recent.length ? <div className="student-task-list compact">{recent.map((task) => <StudentTaskCard key={task.id} task={task} onComplete={onComplete} canUpload={false} />)}</div> : <p className="empty">当前没有近期截止任务。</p>}
       </section>
     </div>
@@ -177,7 +177,9 @@ function TaskLine({ task, actions }: { task: Assignment; actions?: React.ReactNo
   );
 }
 
-export default function Assignments({ role, kindFilter }: { role: Role; kindFilter?: "练习" | "作业" | "测试" }) {
+export type StudentTaskData = { assignments: Assignment[]; loading: boolean; error: string; reload: () => Promise<void> };
+
+export default function Assignments({ role, kindFilter, studentData }: { role: Role; kindFilter?: "练习" | "作业" | "测试"; studentData?: StudentTaskData }) {
   const isAdmin = role !== "student";
   const [students, setStudents] = useState<StudentOption[]>([]);
   const [assignments, setAssignments] = useState<Assignment[]>([]);
@@ -193,11 +195,14 @@ export default function Assignments({ role, kindFilter }: { role: Role; kindFilt
   const [message, setMessage] = useState("");
 
   async function reloadAssignments() {
+    if (!isAdmin && studentData) return studentData.reload();
     const data = await request<{ assignments: Assignment[] }>("/api/assignments");
     setAssignments(data.assignments);
   }
 
+  const hasStudentData = !!studentData;
   useEffect(() => {
+    if (!isAdmin && hasStudentData) return;
     let active = true;
     Promise.all([
       request<{ assignments: Assignment[] }>("/api/assignments"),
@@ -209,7 +214,7 @@ export default function Assignments({ role, kindFilter }: { role: Role; kindFilt
       setSelected(optionData.students.filter((student) => student.defaultExpected).map((student) => student.id));
     }).catch((reason) => active && setError(reason instanceof Error ? reason.message : "读取任务失败"));
     return () => { active = false; };
-  }, [isAdmin]);
+  }, [isAdmin, hasStudentData]);
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -267,7 +272,11 @@ export default function Assignments({ role, kindFilter }: { role: Role; kindFilt
     }
   }
 
-  if (!isAdmin) return <StudentAssignments assignments={assignments.filter((task) => !kindFilter || task.kind === kindFilter)} onComplete={reloadAssignments} />;
+  if (!isAdmin) {
+    if (studentData?.loading) return <p className="module-loading">正在读取任务…</p>;
+    if (studentData?.error || error) return <p className="error" role="alert">{studentData?.error || error}</p>;
+    return <StudentAssignments assignments={(studentData?.assignments ?? assignments).filter((task) => !kindFilter || task.kind === kindFilter)} onComplete={reloadAssignments} />;
+  }
 
   const activeCount = assignments.filter((task) => task.status !== "trashed").length;
   const trashCount = assignments.length - activeCount;

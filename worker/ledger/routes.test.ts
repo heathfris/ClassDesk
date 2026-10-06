@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { handleLedgerRoute, materializeCompletionLedger } from "./routes";
+import { defaultLedgerSettings } from "./domain";
 
 type Statement = { sql: string; args: unknown[] };
 
@@ -123,7 +124,7 @@ describe("completion ledger routes", () => {
       submissions: [{ student_id: "s1", assigned_on: "2026-09-15", kind: "练习" }],
     });
     await materializeCompletionLedger(db, new Date("2026-09-20T00:00:00.000Z"));
-    expect(statements.some(({ sql }) => sql.includes("INSERT INTO completion_ledger_blocks"))).toBe(true);
+    expect(statements.some(({ sql }) => sql.includes("INSERT OR IGNORE INTO completion_ledger_blocks"))).toBe(true);
     const marks = statements.filter(({ sql }) => sql.includes("INSERT INTO completion_ledger_marks"));
     expect(marks.some(({ args }) => args.includes("s1") && args.includes("submitted"))).toBe(true);
     expect(marks.some(({ args }) => args.includes("s2") && args.includes("null"))).toBe(true);
@@ -132,7 +133,7 @@ describe("completion ledger routes", () => {
   it("writes nothing while no task has expired", async () => {
     const { db, statements } = database("owner", { students: studentRows, expired: [] });
     await materializeCompletionLedger(db, new Date("2026-09-20T00:00:00.000Z"));
-    expect(statements.some(({ sql }) => sql.includes("INSERT INTO completion_ledger_blocks"))).toBe(false);
+    expect(statements.some(({ sql }) => sql.includes("INSERT OR IGNORE INTO completion_ledger_blocks"))).toBe(false);
     expect(statements.some(({ sql }) => sql.includes("INSERT INTO completion_ledger_marks"))).toBe(false);
   });
 
@@ -153,11 +154,11 @@ describe("completion ledger routes", () => {
       blocks: [{ id: "block-auto", ledger_on: "2026-09-15", source: "auto" }],
     });
     await materializeCompletionLedger(db, new Date("2026-09-20T00:00:00.000Z"));
-    expect(statements.some(({ sql }) => sql.includes("INSERT INTO completion_ledger_blocks"))).toBe(false);
+    expect(statements.some(({ sql }) => sql.includes("INSERT OR IGNORE INTO completion_ledger_blocks"))).toBe(false);
     expect(statements.some(({ sql }) => sql.includes("UPDATE completion_ledger_blocks"))).toBe(true);
   });
 
-  it("removes an auto block that no longer matches an eligible task", async () => {
+  it("retains an auto block that no longer matches an eligible task", async () => {
     const { db, statements } = database("owner", {
       students: studentRows,
       expired: [{ assigned_on: "2026-09-15", kind: "练习" }],
@@ -168,8 +169,53 @@ describe("completion ledger routes", () => {
     });
     await materializeCompletionLedger(db, new Date("2026-09-20T00:00:00.000Z"));
     const deletes = statements.filter(({ sql }) => sql.includes("DELETE FROM completion_ledger_blocks"));
-    expect(deletes.some(({ args }) => args.includes("block-stale"))).toBe(true);
+    expect(deletes).toHaveLength(0);
     expect(deletes.some(({ args }) => args.includes("block-auto"))).toBe(false);
+  });
+
+  it("does not write unchanged historical marks or update their block timestamp", async () => {
+    const { db, statements } = database("owner", {
+      students: studentRows,
+      expired: [{ assigned_on: "2026-09-15", kind: "练习" }],
+      submissions: [{ student_id: "s1", assigned_on: "2026-09-15", kind: "练习" }],
+      blocks: [{ id: "block-auto", ledger_on: "2026-09-15", source: "auto" }],
+      marks: [
+        { block_id: "block-auto", kind: "练习", student_id: "s1", mark: "submitted" },
+        { block_id: "block-auto", kind: "练习", student_id: "s2", mark: "null" },
+      ],
+    });
+    await materializeCompletionLedger(db, new Date("2026-09-20T00:00:00.000Z"));
+    expect(statements.filter(({ sql }) => /^(INSERT|UPDATE|DELETE)/.test(sql))).toHaveLength(0);
+  });
+
+  it("writes only a changed mark and retains marks no longer in the roster", async () => {
+    const { db, statements } = database("owner", {
+      students: studentRows,
+      expired: [{ assigned_on: "2026-09-15", kind: "练习" }],
+      submissions: [{ student_id: "s1", assigned_on: "2026-09-15", kind: "练习" }],
+      blocks: [{ id: "block-auto", ledger_on: "2026-09-15", source: "auto" }],
+      marks: [
+        { block_id: "block-auto", kind: "练习", student_id: "s1", mark: "null" },
+        { block_id: "block-auto", kind: "练习", student_id: "s2", mark: "null" },
+        { block_id: "block-auto", kind: "练习", student_id: "past-student", mark: "submitted" },
+      ],
+    });
+    await materializeCompletionLedger(db, new Date("2026-09-20T00:00:00.000Z"));
+    const writes = statements.filter(({ sql }) => /^(INSERT|UPDATE|DELETE)/.test(sql));
+    expect(writes).toHaveLength(2);
+    expect(writes.some(({ sql }) => sql.startsWith("DELETE"))).toBe(false);
+    expect(writes.find(({ sql }) => sql.includes("INSERT INTO completion_ledger_marks"))?.args).toContain("s1");
+  });
+
+  it("does not rewrite unchanged header settings or create an edit audit", async () => {
+    const settings = defaultLedgerSettings();
+    const { db, statements } = database("owner", { setting: JSON.stringify(settings) });
+    const response = await handleLedgerRoute(new Request("https://classdesk.test/api/completion-ledger/settings", {
+      method: "PUT", headers: { Origin: "https://classdesk.test", Cookie: "classdesk_session=owner", "Content-Type": "application/json" },
+      body: JSON.stringify(settings),
+    }), { DB: db } as Env);
+    expect(response?.status).toBe(200);
+    expect(statements.filter(({ sql }) => /^(INSERT|UPDATE|DELETE)/.test(sql))).toHaveLength(0);
   });
 
   it("never deletes an imported block during cleanup", async () => {

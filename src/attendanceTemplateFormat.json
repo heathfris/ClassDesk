@@ -1,0 +1,952 @@
+{
+  "columns": [
+    {},
+    {
+      "width": 29.36328125
+    },
+    {
+      "width": 24.81640625
+    },
+    {
+      "width": 21.81640625
+    },
+    {
+      "width": 16
+    },
+    {
+      "width": 16
+    },
+    {
+      "width": 16
+    },
+    {
+      "width": 16
+    },
+    {
+      "width": 16
+    },
+    {
+      "width": 16
+    },
+    {
+      "width": 16
+    },
+    {
+      "width": 16
+    },
+    {
+      "width": 16
+    },
+    {
+      "width": 16
+    }
+  ],
+  "styles": [
+    {
+      "font": {
+        "size": 18,
+        "color": {
+          "theme": 1
+        },
+        "name": "微软雅黑",
+        "family": 2,
+        "charset": 134
+      },
+      "border": {
+        "left": {
+          "style": "thin"
+        },
+        "right": {
+          "style": "thin"
+        },
+        "top": {
+          "style": "thin"
+        },
+        "bottom": {
+          "style": "thin"
+        }
+      },
+      "fill": {
+        "type": "pattern",
+        "pattern": "none"
+      },
+      "alignment": {
+        "horizontal": "center",
+        "vertical": "middle"
+      }
+    },
+    {
+      "font": {
+        "size": 18,
+        "color": {
+          "argb": "FFFF0000"
+        },
+        "name": "微软雅黑",
+        "family": 2,
+        "charset": 134
+      },
+      "border": {
+        "left": {
+          "style": "thin"
+        },
+        "right": {
+          "style": "thin"
+        },
+        "top": {
+          "style": "thin"
+        },
+        "bottom": {
+          "style": "thin"
+        }
+      },
+      "fill": {
+        "type": "pattern",
+        "pattern": "solid",
+        "fgColor": {
+          "argb": "FFFFFFFF"
+        }
+      },
+      "alignment": {
+        "horizontal": "center",
+        "vertical": "middle",
+        "wrapText": true
+      }
+    },
+    {
+      "font": {
+        "size": 18,
+        "name": "微软雅黑",
+        "family": 2,
+        "charset": 134
+      },
+      "border": {
+        "left": {
+          "style": "thin"
+        },
+        "right": {
+          "style": "thin"
+        },
+        "top": {
+          "style": "thin"
+        },
+        "bottom": {
+          "style": "thin"
+        }
+      },
+      "fill": {
+        "type": "pattern",
+        "pattern": "solid",
+        "fgColor": {
+          "argb": "FFFFFFFF"
+        }
+      },
+      "alignment": {
+        "horizontal": "center",
+        "vertical": "middle",
+        "wrapText": true
+      }
+    },
+    {
+      "numFmt": "@",
+      "font": {
+        "size": 18,
+        "color": {
+          "argb": "FF000000"
+        },
+        "name": "微软雅黑",
+        "family": 2,
+        "charset": 134
+      },
+      "border": {
+        "right": {
+          "style": "thin",
+          "color": {
+            "argb": "FF000000"
+          }
+        },
+        "bottom": {
+          "style": "thin",
+          "color": {
+            "argb": "FF000000"
+          }
+        }
+      },
+      "fill": {
+        "type": "pattern",
+        "pattern": "none"
+      },
+      "alignment": {
+        "horizontal": "center",
+        "vertical": "middle"
+      }
+    },
+    {
+      "font": {
+        "size": 12,
+        "color": {
+          "theme": 1
+        },
+        "name": "等线"
+      },
+      "border": {
+        "right": {
+          "style": "thin",
+          "color": {
+            "argb": "FF000000"
+          }
+        },
+        "bottom": {
+          "style": "thin",
+          "color": {
+            "argb": "FF000000"
+          }
+        }
+      },
+      "fill": {
+        "type": "pattern",
+        "pattern": "none"
+      }
+    },
+    {
+      "font": {
+        "size": 12,
+        "color": {
+          "theme": 1
+        },
+        "name": "等线"
+      },
+      "border": {
+        "left": {
+          "style": "thin"
+        },
+        "right": {
+          "style": "thin"
+        },
+        "bottom": {
+          "style": "thin"
+        }
+      },
+      "fill": {
+        "type": "pattern",
+        "pattern": "none"
+      }
+    },
+    {
+      "font": {
+        "size": 18,
+        "color": {
+          "argb": "FF000000"
+        },
+        "name": "微软雅黑",
+        "family": 2,
+        "charset": 134
+      },
+      "border": {
+        "right": {
+          "style": "thin",
+          "color": {
+            "argb": "FF000000"
+          }
+        },
+        "top": {
+          "style": "thin",
+          "color": {
+            "argb": "FF000000"
+          }
+        }
+      },
+      "fill": {
+        "type": "pattern",
+        "pattern": "solid",
+        "fgColor": {
+          "argb": "FFFFFFFF"
+        }
+      },
+      "alignment": {
+        "horizontal": "center",
+        "vertical": "middle",
+        "wrapText": true
+      }
+    },
+    {
+      "font": {
+        "size": 18,
+        "color": {
+          "argb": "FF000000"
+        },
+        "name": "微软雅黑",
+        "family": 2,
+        "charset": 134
+      },
+      "border": {
+        "left": {
+          "style": "thin",
+          "color": {
+            "argb": "FF000000"
+          }
+        },
+        "right": {
+          "style": "thin",
+          "color": {
+            "argb": "FF000000"
+          }
+        },
+        "top": {
+          "style": "thin",
+          "color": {
+            "argb": "FF000000"
+          }
+        }
+      },
+      "fill": {
+        "type": "pattern",
+        "pattern": "solid",
+        "fgColor": {
+          "argb": "FFFFFFFF"
+        }
+      },
+      "alignment": {
+        "horizontal": "center",
+        "vertical": "middle",
+        "wrapText": true
+      }
+    },
+    {
+      "font": {
+        "size": 18,
+        "color": {
+          "argb": "FF000000"
+        },
+        "name": "微软雅黑",
+        "family": 2,
+        "charset": 134
+      },
+      "border": {
+        "left": {
+          "style": "thin",
+          "color": {
+            "argb": "FF000000"
+          }
+        },
+        "right": {
+          "style": "thin",
+          "color": {
+            "argb": "FF000000"
+          }
+        },
+        "top": {
+          "style": "thin",
+          "color": {
+            "argb": "FF000000"
+          }
+        },
+        "bottom": {
+          "style": "thin",
+          "color": {
+            "argb": "FF000000"
+          }
+        }
+      },
+      "fill": {
+        "type": "pattern",
+        "pattern": "solid",
+        "fgColor": {
+          "argb": "FFFFFFFF"
+        }
+      },
+      "alignment": {
+        "horizontal": "center",
+        "vertical": "middle",
+        "wrapText": true
+      }
+    },
+    {
+      "font": {
+        "size": 18,
+        "color": {
+          "argb": "FF000000"
+        },
+        "name": "微软雅黑",
+        "family": 2,
+        "charset": 134
+      },
+      "border": {
+        "right": {
+          "style": "thin",
+          "color": {
+            "argb": "FF000000"
+          }
+        },
+        "top": {
+          "style": "thin",
+          "color": {
+            "argb": "FF000000"
+          }
+        },
+        "bottom": {
+          "style": "thin",
+          "color": {
+            "argb": "FF000000"
+          }
+        }
+      },
+      "fill": {
+        "type": "pattern",
+        "pattern": "solid",
+        "fgColor": {
+          "argb": "FFFFFFFF"
+        }
+      },
+      "alignment": {
+        "horizontal": "center",
+        "vertical": "middle",
+        "wrapText": true
+      }
+    },
+    {
+      "font": {
+        "size": 18,
+        "color": {
+          "theme": 1
+        },
+        "name": "微软雅黑",
+        "family": 2,
+        "charset": 134
+      },
+      "border": {
+        "left": {
+          "style": "thin",
+          "color": {
+            "argb": "FF000000"
+          }
+        },
+        "bottom": {
+          "style": "thin",
+          "color": {
+            "argb": "FF000000"
+          }
+        }
+      },
+      "fill": {
+        "type": "pattern",
+        "pattern": "none"
+      },
+      "alignment": {
+        "horizontal": "center",
+        "vertical": "middle"
+      }
+    },
+    {
+      "font": {
+        "size": 18,
+        "color": {
+          "argb": "FF000000"
+        },
+        "name": "微软雅黑",
+        "family": 2,
+        "charset": 134
+      },
+      "border": {
+        "left": {
+          "style": "thin",
+          "color": {
+            "argb": "FF000000"
+          }
+        },
+        "right": {
+          "style": "thin",
+          "color": {
+            "argb": "FF000000"
+          }
+        },
+        "bottom": {
+          "style": "thin",
+          "color": {
+            "argb": "FF000000"
+          }
+        }
+      },
+      "fill": {
+        "type": "pattern",
+        "pattern": "none"
+      },
+      "alignment": {
+        "horizontal": "center",
+        "vertical": "middle"
+      }
+    },
+    {
+      "font": {
+        "size": 18,
+        "color": {
+          "argb": "FF000000"
+        },
+        "name": "微软雅黑",
+        "family": 2,
+        "charset": 134
+      },
+      "border": {
+        "left": {
+          "style": "thin",
+          "color": {
+            "argb": "FF000000"
+          }
+        },
+        "bottom": {
+          "style": "thin",
+          "color": {
+            "argb": "FF000000"
+          }
+        }
+      },
+      "fill": {
+        "type": "pattern",
+        "pattern": "none"
+      },
+      "alignment": {
+        "horizontal": "center",
+        "vertical": "middle"
+      }
+    },
+    {
+      "font": {
+        "size": 18,
+        "color": {
+          "argb": "FF000000"
+        },
+        "name": "微软雅黑",
+        "family": 2,
+        "charset": 134
+      },
+      "border": {
+        "left": {
+          "style": "thin"
+        },
+        "right": {
+          "style": "thin"
+        },
+        "top": {
+          "style": "thin"
+        },
+        "bottom": {
+          "style": "thin"
+        }
+      },
+      "fill": {
+        "type": "pattern",
+        "pattern": "none"
+      },
+      "alignment": {
+        "horizontal": "center",
+        "vertical": "middle"
+      }
+    },
+    {
+      "font": {
+        "size": 18,
+        "color": {
+          "argb": "FF000000"
+        },
+        "name": "微软雅黑",
+        "family": 2,
+        "charset": 134
+      },
+      "border": {
+        "right": {
+          "style": "thin",
+          "color": {
+            "argb": "FF000000"
+          }
+        },
+        "top": {
+          "style": "thin",
+          "color": {
+            "argb": "FF000000"
+          }
+        }
+      },
+      "fill": {
+        "type": "pattern",
+        "pattern": "none"
+      },
+      "alignment": {
+        "horizontal": "center",
+        "vertical": "middle"
+      }
+    },
+    {
+      "font": {
+        "size": 18,
+        "name": "微软雅黑",
+        "family": 2,
+        "charset": 134
+      },
+      "border": {
+        "left": {
+          "style": "thin",
+          "color": {
+            "argb": "FF000000"
+          }
+        },
+        "right": {
+          "style": "thin",
+          "color": {
+            "argb": "FF000000"
+          }
+        },
+        "top": {
+          "style": "thin",
+          "color": {
+            "argb": "FF000000"
+          }
+        },
+        "bottom": {
+          "style": "thin",
+          "color": {
+            "argb": "FF000000"
+          }
+        }
+      },
+      "fill": {
+        "type": "pattern",
+        "pattern": "none"
+      },
+      "alignment": {
+        "horizontal": "center",
+        "vertical": "middle"
+      }
+    },
+    {
+      "font": {
+        "size": 18,
+        "color": {
+          "theme": 10
+        },
+        "name": "微软雅黑",
+        "family": 2,
+        "charset": 134
+      },
+      "border": {
+        "left": {
+          "style": "thin",
+          "color": {
+            "argb": "FF000000"
+          }
+        },
+        "right": {
+          "style": "thin",
+          "color": {
+            "argb": "FF000000"
+          }
+        },
+        "top": {
+          "style": "thin",
+          "color": {
+            "argb": "FF000000"
+          }
+        },
+        "bottom": {
+          "style": "thin",
+          "color": {
+            "argb": "FF000000"
+          }
+        }
+      },
+      "fill": {
+        "type": "pattern",
+        "pattern": "none"
+      },
+      "alignment": {
+        "horizontal": "center",
+        "vertical": "middle"
+      }
+    },
+    {
+      "font": {
+        "size": 18,
+        "color": {
+          "argb": "FF000000"
+        },
+        "name": "微软雅黑",
+        "family": 2,
+        "charset": 134
+      },
+      "border": {
+        "left": {
+          "style": "thin"
+        },
+        "right": {
+          "style": "thin"
+        },
+        "top": {
+          "style": "thin"
+        },
+        "bottom": {
+          "style": "thin"
+        }
+      },
+      "fill": {
+        "type": "pattern",
+        "pattern": "solid",
+        "fgColor": {
+          "argb": "FFFFFF00"
+        }
+      },
+      "alignment": {
+        "horizontal": "center",
+        "vertical": "middle"
+      }
+    },
+    {
+      "font": {
+        "size": 18,
+        "color": {
+          "theme": 10
+        },
+        "name": "微软雅黑",
+        "family": 2,
+        "charset": 134
+      },
+      "border": {
+        "left": {
+          "style": "thin"
+        },
+        "right": {
+          "style": "thin"
+        },
+        "top": {
+          "style": "thin"
+        },
+        "bottom": {
+          "style": "thin"
+        }
+      },
+      "fill": {
+        "type": "pattern",
+        "pattern": "none"
+      },
+      "alignment": {
+        "horizontal": "center",
+        "vertical": "middle"
+      }
+    },
+    {
+      "font": {
+        "size": 18,
+        "name": "微软雅黑",
+        "family": 2,
+        "charset": 134
+      },
+      "border": {
+        "left": {
+          "style": "thin"
+        },
+        "right": {
+          "style": "thin"
+        },
+        "top": {
+          "style": "thin"
+        },
+        "bottom": {
+          "style": "thin"
+        }
+      },
+      "fill": {
+        "type": "pattern",
+        "pattern": "none"
+      },
+      "alignment": {
+        "horizontal": "center",
+        "vertical": "middle"
+      }
+    },
+    {
+      "font": {
+        "size": 18,
+        "color": {
+          "theme": 1
+        },
+        "name": "微软雅黑",
+        "family": 2,
+        "charset": 134
+      },
+      "border": {
+        "left": {
+          "style": "thin"
+        },
+        "right": {
+          "style": "thin"
+        },
+        "top": {
+          "style": "thin"
+        },
+        "bottom": {
+          "style": "thin"
+        }
+      },
+      "fill": {
+        "type": "pattern",
+        "pattern": "solid",
+        "fgColor": {
+          "argb": "FFFFFF00"
+        }
+      },
+      "alignment": {
+        "horizontal": "center",
+        "vertical": "middle",
+        "wrapText": true
+      }
+    },
+    {
+      "font": {
+        "size": 12,
+        "color": {
+          "theme": 1
+        },
+        "name": "等线"
+      },
+      "border": {
+        "left": {
+          "style": "thin"
+        },
+        "right": {
+          "style": "thin"
+        },
+        "top": {
+          "style": "thin"
+        },
+        "bottom": {
+          "style": "thin"
+        }
+      },
+      "fill": {
+        "type": "pattern",
+        "pattern": "none"
+      }
+    }
+  ],
+  "headerRows": [
+    {
+      "height": 22.05,
+      "styles": [
+        0,
+        1,
+        1,
+        2,
+        3,
+        4,
+        3,
+        4,
+        3,
+        4,
+        3,
+        4,
+        3,
+        4
+      ]
+    },
+    {
+      "height": 22.05,
+      "styles": [
+        5,
+        5,
+        5,
+        5,
+        6,
+        7,
+        6,
+        8,
+        9,
+        8,
+        9,
+        8,
+        9,
+        8
+      ]
+    }
+  ],
+  "normalRow": {
+    "height": 22.05,
+    "styles": [
+      10,
+      11,
+      11,
+      12,
+      13,
+      13,
+      13,
+      14,
+      13,
+      15,
+      16,
+      15,
+      16,
+      13
+    ]
+  },
+  "exemptRow": {
+    "height": 22.05,
+    "styles": [
+      0,
+      13,
+      17,
+      13,
+      13,
+      13,
+      13,
+      13,
+      18,
+      19,
+      18,
+      19,
+      18,
+      19
+    ]
+  },
+  "dividerRow": {
+    "height": 22.05,
+    "styles": [
+      20,
+      21,
+      21,
+      21,
+      21,
+      21,
+      21,
+      21,
+      21,
+      21,
+      21,
+      21,
+      21,
+      21
+    ]
+  },
+  "pageSetup": {
+    "fitToPage": false,
+    "margins": {
+      "left": 0.7,
+      "right": 0.7,
+      "top": 0.75,
+      "bottom": 0.75,
+      "header": 0.3,
+      "footer": 0.3
+    },
+    "paperSize": 9,
+    "orientation": "portrait",
+    "horizontalDpi": 4294967295,
+    "verticalDpi": 4294967295,
+    "pageOrder": "downThenOver",
+    "blackAndWhite": false,
+    "draft": false,
+    "cellComments": "None",
+    "errors": "displayed",
+    "scale": 100,
+    "fitToWidth": 1,
+    "fitToHeight": 1,
+    "firstPageNumber": 1,
+    "useFirstPageNumber": false,
+    "usePrinterDefaults": false,
+    "copies": 1
+  }
+}

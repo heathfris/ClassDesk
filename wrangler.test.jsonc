@@ -16,11 +16,17 @@
   "assets": {
     "directory": "./dist/client",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*"]
+    "run_worker_first": ["/api/*", "/_AMapService/*"]
   },
   "vars": {
     "R2_BUCKET_NAME": "classdesk-test-submissions"
   },
+  "send_email": [
+    {
+      "name": "FEEDBACK_EMAIL",
+      "allowed_sender_addresses": ["feedback@classdesk.date"]
+    }
+  ],
   "d1_databases": [
     {
       "binding": "DB",

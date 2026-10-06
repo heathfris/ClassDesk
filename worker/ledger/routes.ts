@@ -101,7 +101,7 @@ async function readHeaderSetting(db: D1Database): Promise<LedgerSettings> {
 }
 
 /**
- * 将已过期任务对应的日期块幂等写入台账。不会覆盖历史导入块。
+ * 只写入新增或变化的标记；保留历史日期块和标记，不覆盖历史导入块。
  */
 export async function materializeCompletionLedger(db: D1Database, now = new Date()): Promise<void> {
   const students = await ledgerStudents(db);
@@ -115,44 +115,45 @@ export async function materializeCompletionLedger(db: D1Database, now = new Date
   }
 
   const timestamp = now.toISOString();
-  const eligibleDays = new Set(kindsByDay.keys());
-  const { results: autoBlocks } = await db.prepare(
-    "SELECT id, ledger_on FROM completion_ledger_blocks WHERE source = 'auto'",
-  ).all<{ id: string; ledger_on: string }>();
-  const staleBlocks = autoBlocks.filter((block) => !eligibleDays.has(block.ledger_on));
-  if (staleBlocks.length > 0) {
-    await db.batch(staleBlocks.map((block) =>
-      db.prepare("DELETE FROM completion_ledger_blocks WHERE id = ?1 AND source = 'auto'").bind(block.id),
-    ));
-  }
   if (kindsByDay.size === 0) return;
   const facts: LedgerSubmissionFact[] = await ledgerFactRows(db, now);
+  const { results: blocks } = await db.prepare(
+    "SELECT id, ledger_on, source FROM completion_ledger_blocks",
+  ).all<LedgerBlockRow & { id: string }>();
+  const { results: storedMarks } = await db.prepare(
+    "SELECT block_id, kind, student_id, mark FROM completion_ledger_marks",
+  ).all<Pick<LedgerMarkRow, "kind" | "student_id" | "mark"> & { block_id: string }>();
+  const blocksByDay = new Map(blocks.map((block) => [block.ledger_on, block]));
+  const saved = new Map(storedMarks.map((row) => [`${row.block_id}:${row.kind}:${row.student_id}`, row.mark]));
 
   for (const [ledgerOn, kinds] of kindsByDay) {
-    const existing = await db.prepare(
-      "SELECT id, source FROM completion_ledger_blocks WHERE ledger_on = ?1",
-    ).bind(ledgerOn).first<{ id: string; source: "auto" | "import" }>();
+    const existing = blocksByDay.get(ledgerOn);
     if (existing?.source === "import") continue;
     const blockId = existing?.id ?? crypto.randomUUID();
 
-    const statements: D1PreparedStatement[] = [
-      existing
-        ? db.prepare("UPDATE completion_ledger_blocks SET materialized_at = ?1 WHERE id = ?2").bind(timestamp, blockId)
-        : db.prepare(
-            `INSERT INTO completion_ledger_blocks (id, ledger_on, source, materialized_at, created_at)
-             VALUES (?1, ?2, 'auto', ?3, ?3)`,
-          ).bind(blockId, ledgerOn, timestamp),
-      db.prepare("DELETE FROM completion_ledger_marks WHERE block_id = ?1").bind(blockId),
-    ];
+    const statements: D1PreparedStatement[] = [];
     for (const kind of kinds) {
       const marks = buildBlockMarks(students, facts, ledgerOn, kind);
       for (const [studentId, mark] of Object.entries(marks)) {
+        if (saved.get(`${blockId}:${kind}:${studentId}`) === mark) continue;
+        // Historical marks remain when their source task or student is no longer listed.
+        // Resolve the block by date inside the batch so concurrent readers share one block.
         statements.push(db.prepare(
           `INSERT INTO completion_ledger_marks (block_id, kind, student_id, mark, created_at)
-           VALUES (?1, ?2, ?3, ?4, ?5)`,
-        ).bind(blockId, kind, studentId, mark, timestamp));
+           SELECT id, ?2, ?3, ?4, ?5 FROM completion_ledger_blocks
+           WHERE ledger_on = ?1 AND source = 'auto'
+           ON CONFLICT (block_id, kind, student_id) DO UPDATE SET mark = excluded.mark
+           WHERE completion_ledger_marks.mark <> excluded.mark`,
+        ).bind(ledgerOn, kind, studentId, mark, timestamp));
       }
     }
+    if (existing && statements.length === 0) continue;
+    statements.unshift(existing
+      ? db.prepare("UPDATE completion_ledger_blocks SET materialized_at = ?1 WHERE id = ?2").bind(timestamp, blockId)
+      : db.prepare(
+          `INSERT OR IGNORE INTO completion_ledger_blocks (id, ledger_on, source, materialized_at, created_at)
+           VALUES (?1, ?2, 'auto', ?3, ?3)`,
+        ).bind(blockId, ledgerOn, timestamp));
     await db.batch(statements);
   }
 }
@@ -194,6 +195,9 @@ async function readLedger(db: D1Database): Promise<Response> {
 
 async function updateSettings(db: D1Database, account: CurrentAccount, body: Record<string, unknown>): Promise<Response> {
   const settings = readLedgerSettings(body);
+  if (JSON.stringify(settings) === JSON.stringify(await readHeaderSetting(db))) {
+    return Response.json({ settings, header: renderLedgerHeader(settings) });
+  }
   const now = new Date().toISOString();
   await db.batch([
     db.prepare(

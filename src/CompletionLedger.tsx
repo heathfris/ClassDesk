@@ -108,7 +108,7 @@ export default function CompletionLedger() {
       <div className="list-heading"><div><p className="section-index">COMPLETION LEDGER</p><h2>完成率台账</h2></div><span>{data.blocks.length} 个日期</span></div>
       <div className="ledger-actions">
         <button type="button" className="secondary" onClick={() => setEditing((value) => !value)}>{editing ? "关闭表头设置" : "表头设置"}</button>
-        <button type="button" onClick={() => void exportExcel()} disabled={exporting}>{exporting ? "正在导出…" : "导出 Excel"}</button>
+        <button type="button" className="primary" onClick={() => void exportExcel()} disabled={exporting}>{exporting ? "正在导出…" : "导出 Excel"}</button>
       </div>
     </section>
     {error && <p className="error" role="alert">{error}</p>}
@@ -125,12 +125,12 @@ export default function CompletionLedger() {
       : <div className="ledger-scroll"><table className="ledger-table">
         <caption>{data.header}</caption>
         <thead>
-          <tr><th aria-label="日期" /><th aria-label="姓名" />{data.columns.map((column) => <th key={column.studentId}>{column.name}</th>)}<th>总计</th><th>完成率</th></tr>
+          <tr><th>日期</th><th>记录</th>{data.columns.map((column) => <th key={column.studentId}>{column.name}</th>)}<th>总计</th><th>完成率</th></tr>
         </thead>
         <tbody>{data.blocks.map((block) => KIND_ROWS.map(({ kind, label }, index) => <tr key={`${block.ledgerOn}-${kind}`}>
           {index === 0 && <td className="ledger-date" rowSpan={3}>{dateLabel(block.ledgerOn)}</td>}
           <td className="ledger-label">{label}</td>
-          {data.columns.map((column) => <td key={column.studentId}>{cellValue(block.marks[kind][column.studentId])}</td>)}
+          {data.columns.map((column) => <td key={column.studentId} data-mark={block.marks[kind][column.studentId]}>{cellValue(block.marks[kind][column.studentId])}</td>)}
           <td /><td />
         </tr>).concat([<tr key={`${block.ledgerOn}-完成`}>
           <td className="ledger-label">作业完成</td>

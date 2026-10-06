@@ -1,12 +1,19 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
+import { version } from "../package.json";
 
 import Assignments from "./Assignments";
 import Attendance from "./Attendance";
 import CompletionLedger from "./CompletionLedger";
 import GroupSubmissions from "./GroupSubmissions";
 import StudentManagement from "./StudentManagement";
+import StudentAttendance from "./StudentAttendance";
 import SubmissionStatus from "./SubmissionStatus";
+import FeedbackDialog from "./FeedbackDialog";
+import { useFeedback } from "./useFeedback";
+import { useStudentWorkspace } from "./useStudentWorkspace";
+import { StatusRing, TaskDot } from "./SidebarIndicators";
+import { useCardReflection } from "./useCardReflection";
 
 type Account = {
   id: string;
@@ -17,7 +24,7 @@ type Account = {
   isGroupLeader?: boolean;
 };
 
-type WorkspaceView = "practice" | "homework" | "test" | "group" | "tasks" | "submissions" | "attendance" | "ledger" | "students";
+type WorkspaceView = "practice" | "homework" | "test" | "studentAttendance" | "group" | "tasks" | "submissions" | "attendance" | "ledger" | "students";
 
 interface NavigationItem {
   id: WorkspaceView | string;
@@ -36,9 +43,10 @@ async function api(path: string, init?: RequestInit) {
   return body;
 }
 
-function Login({ onLogin }: { onLogin: (account: Account) => void }) {
+function Login({ onLogin, leaving = false }: { onLogin: (account: Account) => void; leaving?: boolean }) {
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const { cardRef, moveCard, resetCard } = useCardReflection();
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -60,22 +68,18 @@ function Login({ onLogin }: { onLogin: (account: Account) => void }) {
 
   return (
     <main className="login-shell">
-      <section className="brand-panel" aria-label="ClassDesk 介绍">
-        <p className="eyebrow">潍坊学院 · 数字媒体技术</p>
-        <div><h1>ClassDesk</h1><p className="brand-copy">把点名、收取和整理，放回一张安静的课桌。</p></div>
-        <div className="record-mark"><strong>36</strong><span>CLASS RECORDS</span></div>
-      </section>
-      <section className="login-panel">
+      <div className="login-brand"><strong>ClassDesk</strong><span className="login-version">v{version}</span></div>
+      <div className="login-card-stage" onPointerMove={moveCard} onPointerLeave={resetCard} onPointerCancel={resetCard}>
+      <section ref={cardRef} className="login-panel" aria-label="账号登录">
         <form onSubmit={submit}>
-          <p className="section-index">01 / 登录</p>
-          <h2>欢迎回来</h2>
-          <p className="muted">使用班级分配的账号进入工作台。</p>
-          <label>学号或邮箱<input name="identifier" autoComplete="username" required /></label>
-          <label>密码<input name="password" type="password" autoComplete="current-password" required /></label>
+          <h2>登录</h2>
+          <label>学号或邮箱<input name="identifier" autoComplete="username" disabled={leaving} required /></label>
+          <label>密码<input name="password" type="password" autoComplete="current-password" disabled={leaving} required /></label>
           {error && <p className="error" role="alert">{error}</p>}
-          <button className="primary" disabled={submitting}>{submitting ? "登录中…" : "登录"}</button>
+          <button className="primary" disabled={submitting || leaving}>{leaving ? "正在进入…" : submitting ? "登录中…" : "登录"}</button>
         </form>
       </section>
+      </div>
     </main>
   );
 }
@@ -125,10 +129,14 @@ function Dashboard({ account, onLogout, logoutError }: { account: Account; onLog
   const isAdmin = account.role !== "student";
   const [view, setView] = useState<WorkspaceView>(isAdmin ? "tasks" : "practice");
   const [changingPassword, setChangingPassword] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const feedback = useFeedback();
+  const studentWorkspace = useStudentWorkspace(!isAdmin);
   const studentItems: NavigationItem[] = [
     { id: "practice", label: "练习", enabled: true },
     { id: "homework", label: "作业", enabled: true },
     { id: "test", label: "测试", enabled: true },
+    { id: "studentAttendance", label: "考勤签到", enabled: true },
     ...(account.isGroupLeader ? [{ id: "group", label: "本组提交情况", enabled: true }] : []),
   ];
   const adminItems: NavigationItem[] = [
@@ -154,12 +162,15 @@ function Dashboard({ account, onLogout, logoutError }: { account: Account; onLog
         <nav aria-label="工作台导航">
           <p>工作区</p>
           {items.map((item) => item.enabled ? (
-            <button key={item.id} type="button" className={view === item.id ? "active" : ""} aria-current={view === item.id ? "page" : undefined} onClick={() => setView(item.id as WorkspaceView)}>
+            <button key={item.id} type="button" className={view === item.id ? "active" : ""} aria-current={view === item.id ? "page" : undefined} onClick={() => { setView(item.id as WorkspaceView); if (!isAdmin) studentWorkspace.refreshForView(item.id); }}>
               <span>{item.label}</span>
+              {!isAdmin && ["practice", "homework", "test"].includes(item.id) && <TaskDot assignments={studentWorkspace.assignmentData.assignments} kind={item.id === "practice" ? "练习" : item.id === "homework" ? "作业" : "测试"} />}
+              {item.id === "studentAttendance" && <StatusRing tasks={studentWorkspace.attendanceData.tasks} />}
             </button>
           ) : (
             <div className="nav-pending" key={item.id}><span>{item.label}</span><small>后续</small></div>
           ))}
+          <button type="button" onClick={() => { feedback.clearIndicator(); setFeedbackOpen(true); }}><span>问题反馈</span><StatusRing status={feedback.status} startedAt={feedback.startedAt} /></button>
         </nav>
         <div className="sidebar-account">
           <span className="account-avatar">{account.displayName.slice(0, 1)}</span>
@@ -176,10 +187,12 @@ function Dashboard({ account, onLogout, logoutError }: { account: Account; onLog
           <span>{roleLabel}</span>
         </header>
         {logoutError && <p className="workspace-error error" role="alert">{logoutError}</p>}
+        {feedback.status === "failed" && <p className="workspace-error error" role="alert">反馈发送失败或结果待确认，请打开“问题反馈 → 反馈记录”查看。</p>}
         {!isAdmin && <>
-          <div hidden={view !== "practice"}><Assignments role="student" kindFilter="练习" /></div>
-          <div hidden={view !== "homework"}><Assignments role="student" kindFilter="作业" /></div>
-          <div hidden={view !== "test"}><Assignments role="student" kindFilter="测试" /></div>
+          <div hidden={view !== "practice"}><Assignments role="student" kindFilter="练习" studentData={studentWorkspace.assignmentData} /></div>
+          <div hidden={view !== "homework"}><Assignments role="student" kindFilter="作业" studentData={studentWorkspace.assignmentData} /></div>
+          <div hidden={view !== "test"}><Assignments role="student" kindFilter="测试" studentData={studentWorkspace.assignmentData} /></div>
+          {view === "studentAttendance" && <StudentAttendance data={studentWorkspace.attendanceData} />}
           {view === "group" && <GroupSubmissions />}
         </>}
         {isAdmin && view === "tasks" && <Assignments role={account.role} />}
@@ -189,6 +202,7 @@ function Dashboard({ account, onLogout, logoutError }: { account: Account; onLog
         {isAdmin && view === "students" && <StudentManagement />}
       </section>
       {changingPassword && <ChangePassword onClose={() => setChangingPassword(false)} />}
+      {feedbackOpen && <FeedbackDialog onClose={() => setFeedbackOpen(false)} onSubmit={(description) => { void feedback.send(description, currentLabel); setFeedbackOpen(false); }} sending={feedback.status === "sending"} records={feedback.records} historyLoading={feedback.historyLoading} historyError={feedback.historyError} onHistory={() => void feedback.loadHistory()} />}
     </main>
   );
 }
@@ -197,6 +211,13 @@ export default function App() {
   const [account, setAccount] = useState<Account | null>(null);
   const [loading, setLoading] = useState(true);
   const [logoutError, setLogoutError] = useState("");
+  const [curtain, setCurtain] = useState(false);
+
+  useEffect(() => {
+    if (!curtain) return;
+    const timer = window.setTimeout(() => setCurtain(false), 800);
+    return () => window.clearTimeout(timer);
+  }, [curtain]);
 
   useEffect(() => {
     let active = true;
@@ -209,11 +230,21 @@ export default function App() {
     try {
       await api("/api/auth/logout", { method: "POST" });
       setAccount(null);
+      setCurtain(false);
     } catch (reason) {
       setLogoutError(reason instanceof Error ? reason.message : "退出失败，请重试");
     }
   }
 
   if (loading) return <main className="loading">正在打开 ClassDesk…</main>;
-  return account ? <Dashboard account={account} onLogout={logout} logoutError={logoutError} /> : <Login onLogin={setAccount} />;
+  function loggedIn(next: Account) {
+    setCurtain(!window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    setAccount(next);
+  }
+  return <>
+    {account && <Dashboard account={account} onLogout={logout} logoutError={logoutError} />}
+    {(!account || curtain) && <div className={`login-curtain${curtain ? " lifting" : ""}`} onAnimationEnd={(event) => { if (event.target === event.currentTarget) setCurtain(false); }}>
+      <Login onLogin={loggedIn} leaving={curtain} />
+    </div>}
+  </>;
 }
