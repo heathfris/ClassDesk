@@ -138,7 +138,8 @@ describe("ClassDesk role-aware shell", () => {
     expect(await screen.findByRole("button", { name: "任务管理" })).not.toBeNull();
     expect(screen.getByText("提交情况")).not.toBeNull();
     expect(screen.getByText("今日考勤")).not.toBeNull();
-    expect(screen.getByText("操作日志")).not.toBeNull();
+    expect(screen.queryByText("操作日志")).toBeNull();
+    expect(screen.queryByText("批量导出")).toBeNull();
   });
 
   it("shows the self-service attendance entry to students", async () => {

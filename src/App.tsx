@@ -142,13 +142,11 @@ function Dashboard({ account, onLogout, logoutError }: { account: Account; onLog
   const adminItems: NavigationItem[] = [
     { id: "tasks", label: "任务管理", enabled: true },
     { id: "submissions", label: "提交情况", enabled: true },
-    { id: "exports", label: "批量导出", enabled: false },
     { id: "attendance", label: "今日考勤", enabled: true },
     { id: "leave", label: "请假记录", enabled: false },
     { id: "ledger", label: "完成率台账", enabled: true },
     { id: "students", label: "学生管理", enabled: true },
     ...(account.role === "owner" ? [
-      { id: "logs", label: "操作日志", enabled: false },
     ] : []),
   ];
   const items = isAdmin ? adminItems : studentItems;

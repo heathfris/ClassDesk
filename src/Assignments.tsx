@@ -184,6 +184,7 @@ export default function Assignments({ role, kindFilter, studentData }: { role: R
   const [students, setStudents] = useState<StudentOption[]>([]);
   const [assignments, setAssignments] = useState<Assignment[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
+  const [expandedGroups, setExpandedGroups] = useState<number[]>([]);
   const [assignedOn, setAssignedOn] = useState(localDate());
   const [kind, setKind] = useState<"练习" | "作业" | "测试">("练习");
   const [dueAt, setDueAt] = useState(defaultDeadline());
@@ -302,8 +303,22 @@ export default function Assignments({ role, kindFilter, studentData }: { role: R
                 const groupStudents = students.filter((student) => student.groupNumber === groupNumber);
                 if (!groupStudents.length) return null;
                 return <section className="roster-group" role="group" aria-label={`${groupNumber}组应交名单`} key={groupNumber}>
-                  <h3>{groupNumber}组 <span>{groupStudents.length} 人</span></h3>
-                  <div className="roster-grid">
+                  <div className="roster-group-heading">
+                    <label className="roster-group-select"><input type="checkbox" aria-label={`全选${groupNumber}组`}
+                      checked={groupStudents.every((student) => selected.includes(student.id))}
+                      ref={(input) => { if (input) input.indeterminate = groupStudents.some((student) => selected.includes(student.id)) && !groupStudents.every((student) => selected.includes(student.id)); }}
+                      onChange={(event) => setSelected((current) => event.target.checked
+                        ? [...new Set([...current, ...groupStudents.map((student) => student.id)])]
+                        : current.filter((id) => !groupStudents.some((student) => student.id === id)))} />
+                      <span>{groupNumber}组</span>
+                    </label>
+                    <button className="roster-group-toggle" type="button" aria-label={`${expandedGroups.includes(groupNumber) ? "收起" : "展开"}${groupNumber}组名单`}
+                      aria-expanded={expandedGroups.includes(groupNumber)} aria-controls={`roster-group-${groupNumber}`}
+                      onClick={() => setExpandedGroups((current) => current.includes(groupNumber) ? current.filter((group) => group !== groupNumber) : [...current, groupNumber])}>
+                      <span>{groupStudents.filter((student) => selected.includes(student.id)).length} / {groupStudents.length} 人</span><span aria-hidden="true">{expandedGroups.includes(groupNumber) ? "⌃" : "⌄"}</span>
+                    </button>
+                  </div>
+                  <div id={`roster-group-${groupNumber}`} className="roster-grid" hidden={!expandedGroups.includes(groupNumber)}>
                     {groupStudents.map((student) => (
                       <label className="student-option" key={student.id}>
                         <input type="checkbox" checked={selected.includes(student.id)} onChange={() => setSelected((current) => current.includes(student.id) ? current.filter((id) => id !== student.id) : [...current, student.id])} />

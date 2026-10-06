@@ -71,6 +71,7 @@ describe("assignment screens", () => {
   it("checks students who are expected by default", async () => {
     mockApi();
     render(<Assignments role="owner" />);
+    fireEvent.click(await screen.findByRole("button", { name: "展开1组名单" }));
     expect(await screen.findByRole("checkbox", { name: /学生甲/ })).toHaveProperty("checked", true);
   });
 
@@ -80,13 +81,30 @@ describe("assignment screens", () => {
 
     const groupOne = await screen.findByRole("group", { name: "1组应交名单" });
     const groupTwo = screen.getByRole("group", { name: "2组应交名单" });
+    fireEvent.click(within(groupOne).getByRole("button", { name: "展开1组名单" }));
+    fireEvent.click(within(groupTwo).getByRole("button", { name: "展开2组名单" }));
     expect(within(groupOne).getByRole("checkbox", { name: /学生甲/ })).not.toBeNull();
     expect(within(groupTwo).getByRole("checkbox", { name: /学生乙/ })).not.toBeNull();
+  });
+
+  it("selects a group independently and keeps selection when folded", async () => {
+    mockApi("draft", "2026-09-15T09:00:00.000Z", [student, groupTwoStudent]);
+    render(<Assignments role="owner" />);
+    const all = await screen.findByRole("checkbox", { name: "全选1组" });
+    fireEvent.click(all);
+    fireEvent.click(screen.getByRole("button", { name: "展开1组名单" }));
+    expect(screen.getByRole("checkbox", { name: /学生甲/ })).toHaveProperty("checked", false);
+    fireEvent.click(all);
+    fireEvent.click(screen.getByRole("button", { name: "收起1组名单" }));
+    fireEvent.click(screen.getByRole("button", { name: "展开1组名单" }));
+    expect(screen.getByRole("checkbox", { name: /学生甲/ })).toHaveProperty("checked", true);
+    expect(screen.getByRole("checkbox", { name: "全选2组" })).toHaveProperty("checked", true);
   });
 
   it("saves the selected student IDs in a draft", async () => {
     const requests = mockApi();
     render(<Assignments role="owner" />);
+    fireEvent.click(await screen.findByRole("button", { name: "展开1组名单" }));
     await screen.findByRole("checkbox", { name: /学生甲/ });
     fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
 
