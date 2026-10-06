@@ -37,7 +37,7 @@ Email Routing 和收件地址验证由用户在控制台完成。本机 Wrangler
 - 动画、倾斜、反光及打开弹窗不请求服务器。
 - 每次提交一次 Worker 请求；后端鉴权后，原子更新一个账号的节流状态，发送一封邮件，再写一条不含正文的审计记录。会话需要续期时沿用既有续期写入。
 - 每账号每日至多 5 次提交尝试，两次至少间隔 1 分钟；邮件未配置时不写节流记录。
-- 反馈正文只发送邮件，不存入 D1、R2 或应用日志，不调用 AI；D1 仅有每账号一条小配置及不含正文的审计事件。邮件发送失败时返回错误，用户可稍后重试。
-- 官方当前说明：发给已验证目标地址在免费计划也免费，不计邮件套餐额度；Workers Free 每天 100,000 次动态请求，D1 每天 5,000,000 行读、100,000 行写。100 次反馈约 100 次 Worker 请求，通常 200 次业务行写（节流和审计，不含既有会话续期及索引开销），不使用 R2。
+- 按用户新增反馈记录要求，正文和发送状态存入 D1（每账号最近 50 条）；不存入 R2 或应用日志，不调用 AI。D1 还保存每账号一条节流配置及不含正文的审计事件。邮件发送失败时返回错误，用户可稍后重试。
+- 官方当前说明：发给已验证目标地址在免费计划也免费，不计邮件套餐额度；Workers Free 每天 100,000 次动态请求，D1 每天 5,000,000 行读、100,000 行写。100 次反馈约 100 次 Worker 请求，通常约 400 次业务行写（节流、记录插入、状态更新和审计，不含记录淘汰、索引维护及会话续期），不使用 R2。
 
 来源：[Email Service pricing](https://developers.cloudflare.com/email-service/platform/pricing/)、[Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/)、[Send bindings](https://developers.cloudflare.com/email-service/configuration/send-bindings/)。

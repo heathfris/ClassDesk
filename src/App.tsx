@@ -10,6 +10,9 @@ import StudentManagement from "./StudentManagement";
 import StudentAttendance from "./StudentAttendance";
 import SubmissionStatus from "./SubmissionStatus";
 import FeedbackDialog from "./FeedbackDialog";
+import { useFeedback } from "./useFeedback";
+import { useStudentWorkspace } from "./useStudentWorkspace";
+import { StatusRing, TaskDot } from "./SidebarIndicators";
 import { useCardReflection } from "./useCardReflection";
 
 type Account = {
@@ -127,6 +130,8 @@ function Dashboard({ account, onLogout, logoutError }: { account: Account; onLog
   const [view, setView] = useState<WorkspaceView>(isAdmin ? "tasks" : "practice");
   const [changingPassword, setChangingPassword] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const feedback = useFeedback();
+  const studentWorkspace = useStudentWorkspace(!isAdmin);
   const studentItems: NavigationItem[] = [
     { id: "practice", label: "练习", enabled: true },
     { id: "homework", label: "作业", enabled: true },
@@ -157,13 +162,15 @@ function Dashboard({ account, onLogout, logoutError }: { account: Account; onLog
         <nav aria-label="工作台导航">
           <p>工作区</p>
           {items.map((item) => item.enabled ? (
-            <button key={item.id} type="button" className={view === item.id ? "active" : ""} aria-current={view === item.id ? "page" : undefined} onClick={() => setView(item.id as WorkspaceView)}>
+            <button key={item.id} type="button" className={view === item.id ? "active" : ""} aria-current={view === item.id ? "page" : undefined} onClick={() => { setView(item.id as WorkspaceView); if (!isAdmin) studentWorkspace.refreshForView(item.id); }}>
               <span>{item.label}</span>
+              {!isAdmin && ["practice", "homework", "test"].includes(item.id) && <TaskDot assignments={studentWorkspace.assignmentData.assignments} kind={item.id === "practice" ? "练习" : item.id === "homework" ? "作业" : "测试"} />}
+              {item.id === "studentAttendance" && <StatusRing tasks={studentWorkspace.attendanceData.tasks} />}
             </button>
           ) : (
             <div className="nav-pending" key={item.id}><span>{item.label}</span><small>后续</small></div>
           ))}
-          <button type="button" onClick={() => setFeedbackOpen(true)}><span>问题反馈</span></button>
+          <button type="button" onClick={() => { feedback.clearIndicator(); setFeedbackOpen(true); }}><span>问题反馈</span><StatusRing status={feedback.status} startedAt={feedback.startedAt} /></button>
         </nav>
         <div className="sidebar-account">
           <span className="account-avatar">{account.displayName.slice(0, 1)}</span>
@@ -180,11 +187,12 @@ function Dashboard({ account, onLogout, logoutError }: { account: Account; onLog
           <span>{roleLabel}</span>
         </header>
         {logoutError && <p className="workspace-error error" role="alert">{logoutError}</p>}
+        {feedback.status === "failed" && <p className="workspace-error error" role="alert">反馈发送失败或结果待确认，请打开“问题反馈 → 反馈记录”查看。</p>}
         {!isAdmin && <>
-          <div hidden={view !== "practice"}><Assignments role="student" kindFilter="练习" /></div>
-          <div hidden={view !== "homework"}><Assignments role="student" kindFilter="作业" /></div>
-          <div hidden={view !== "test"}><Assignments role="student" kindFilter="测试" /></div>
-          {view === "studentAttendance" && <StudentAttendance />}
+          <div hidden={view !== "practice"}><Assignments role="student" kindFilter="练习" studentData={studentWorkspace.assignmentData} /></div>
+          <div hidden={view !== "homework"}><Assignments role="student" kindFilter="作业" studentData={studentWorkspace.assignmentData} /></div>
+          <div hidden={view !== "test"}><Assignments role="student" kindFilter="测试" studentData={studentWorkspace.assignmentData} /></div>
+          {view === "studentAttendance" && <StudentAttendance data={studentWorkspace.attendanceData} />}
           {view === "group" && <GroupSubmissions />}
         </>}
         {isAdmin && view === "tasks" && <Assignments role={account.role} />}
@@ -194,7 +202,7 @@ function Dashboard({ account, onLogout, logoutError }: { account: Account; onLog
         {isAdmin && view === "students" && <StudentManagement />}
       </section>
       {changingPassword && <ChangePassword onClose={() => setChangingPassword(false)} />}
-      {feedbackOpen && <FeedbackDialog page={currentLabel} onClose={() => setFeedbackOpen(false)} />}
+      {feedbackOpen && <FeedbackDialog onClose={() => setFeedbackOpen(false)} onSubmit={(description) => { void feedback.send(description, currentLabel); setFeedbackOpen(false); }} sending={feedback.status === "sending"} records={feedback.records} historyLoading={feedback.historyLoading} historyError={feedback.historyError} onHistory={() => void feedback.loadHistory()} />}
     </main>
   );
 }

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { acquireCheckInLocation } from "./checkInLocation";
 
-type CheckInTask = {
+export type CheckInTask = {
   id: string;
   date: string;
   period: "morning" | "afternoon";
@@ -13,9 +13,14 @@ type CheckInTask = {
   accuracyBucket: "high" | "acceptable" | null;
 };
 
-export default function StudentAttendance() {
-  const [tasks, setTasks] = useState<CheckInTask[]>([]);
-  const [loading, setLoading] = useState(true);
+export type StudentAttendanceData = { tasks: CheckInTask[]; loading: boolean; error: string; setTasks: React.Dispatch<React.SetStateAction<CheckInTask[]>> };
+
+export default function StudentAttendance({ data }: { data?: StudentAttendanceData }) {
+  const [localTasks, setLocalTasks] = useState<CheckInTask[]>([]);
+  const [localLoading, setLoading] = useState(true);
+  const tasks = data?.tasks ?? localTasks;
+  const setTasks = data?.setTasks ?? setLocalTasks;
+  const loading = data?.loading ?? localLoading;
   const [submitting, setSubmitting] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -37,14 +42,15 @@ export default function StudentAttendance() {
     }
   }
 
+  const hasSharedData = !!data;
   useEffect(() => {
-    void load();
+    if (!hasSharedData) void load();
     return () => {
       const controller = attempt.current;
       attempt.current = null;
       controller?.abort();
     };
-  }, []);
+  }, [hasSharedData]);
 
   async function checkIn(task: CheckInTask) {
     if (attempt.current) return;
@@ -97,7 +103,7 @@ export default function StudentAttendance() {
   }
 
   return <section className="student-attendance">
-    {error && <p className="error" role="alert">{error}</p>}
+    {(error || data?.error) && <p className="error" role="alert">{error || data?.error}</p>}
     {message && <p className="success" role="status">{message}</p>}
     {progress && <p className="muted" role="status" aria-live="polite">{progress}</p>}
     {loading ? <p className="module-loading">正在查找开放的签到任务…</p> : tasks.length === 0 ? <div className="module-placeholder"><h2>当前没有开放的签到</h2><p>老师发布签到任务后，这里会显示签到入口。</p></div> : tasks.map((task) => <article className="student-checkin-card" key={task.id}>

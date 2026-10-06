@@ -12,7 +12,7 @@ interface StudentOption {
   defaultExpected: boolean;
 }
 
-interface Assignment {
+export interface Assignment {
   id: string;
   title: string;
   assignedOn: string;
@@ -177,7 +177,9 @@ function TaskLine({ task, actions }: { task: Assignment; actions?: React.ReactNo
   );
 }
 
-export default function Assignments({ role, kindFilter }: { role: Role; kindFilter?: "练习" | "作业" | "测试" }) {
+export type StudentTaskData = { assignments: Assignment[]; loading: boolean; error: string; reload: () => Promise<void> };
+
+export default function Assignments({ role, kindFilter, studentData }: { role: Role; kindFilter?: "练习" | "作业" | "测试"; studentData?: StudentTaskData }) {
   const isAdmin = role !== "student";
   const [students, setStudents] = useState<StudentOption[]>([]);
   const [assignments, setAssignments] = useState<Assignment[]>([]);
@@ -193,11 +195,14 @@ export default function Assignments({ role, kindFilter }: { role: Role; kindFilt
   const [message, setMessage] = useState("");
 
   async function reloadAssignments() {
+    if (!isAdmin && studentData) return studentData.reload();
     const data = await request<{ assignments: Assignment[] }>("/api/assignments");
     setAssignments(data.assignments);
   }
 
+  const hasStudentData = !!studentData;
   useEffect(() => {
+    if (!isAdmin && hasStudentData) return;
     let active = true;
     Promise.all([
       request<{ assignments: Assignment[] }>("/api/assignments"),
@@ -209,7 +214,7 @@ export default function Assignments({ role, kindFilter }: { role: Role; kindFilt
       setSelected(optionData.students.filter((student) => student.defaultExpected).map((student) => student.id));
     }).catch((reason) => active && setError(reason instanceof Error ? reason.message : "读取任务失败"));
     return () => { active = false; };
-  }, [isAdmin]);
+  }, [isAdmin, hasStudentData]);
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -267,7 +272,11 @@ export default function Assignments({ role, kindFilter }: { role: Role; kindFilt
     }
   }
 
-  if (!isAdmin) return <StudentAssignments assignments={assignments.filter((task) => !kindFilter || task.kind === kindFilter)} onComplete={reloadAssignments} />;
+  if (!isAdmin) {
+    if (studentData?.loading) return <p className="module-loading">正在读取任务…</p>;
+    if (studentData?.error || error) return <p className="error" role="alert">{studentData?.error || error}</p>;
+    return <StudentAssignments assignments={(studentData?.assignments ?? assignments).filter((task) => !kindFilter || task.kind === kindFilter)} onComplete={reloadAssignments} />;
+  }
 
   const activeCount = assignments.filter((task) => task.status !== "trashed").length;
   const trashCount = assignments.length - activeCount;
