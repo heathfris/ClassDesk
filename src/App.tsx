@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import type { FormEvent } from "react";
+import type { FormEvent, PointerEvent } from "react";
+import { version } from "../package.json";
 
 import Assignments from "./Assignments";
 import Attendance from "./Attendance";
@@ -41,6 +42,27 @@ function Login({ onLogin }: { onLogin: (account: Account) => void }) {
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
+  function moveCard(event: PointerEvent<HTMLDivElement>) {
+    if (event.pointerType !== "mouse" || !window.matchMedia("(hover: hover) and (pointer: fine)").matches || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const bounds = event.currentTarget.getBoundingClientRect();
+    const x = Math.max(-1, Math.min(1, (event.clientX - bounds.left) / bounds.width * 2 - 1));
+    const y = Math.max(-1, Math.min(1, (event.clientY - bounds.top) / bounds.height * 2 - 1));
+    const card = event.currentTarget.firstElementChild as HTMLElement;
+    card.style.setProperty("--tilt-x", `${-y * 5}deg`);
+    card.style.setProperty("--tilt-y", `${x * 7}deg`);
+    card.style.setProperty("--shine-x", `${(x + 1) * 50}%`);
+    card.style.setProperty("--shine-y", `${(y + 1) * 50}%`);
+    card.style.setProperty("--shine-angle", `${120 + x * 25 - y * 15}deg`);
+    card.style.setProperty("--shine-opacity", ".65");
+  }
+
+  function resetCard(event: PointerEvent<HTMLDivElement>) {
+    const card = event.currentTarget.firstElementChild as HTMLElement;
+    card.style.setProperty("--tilt-x", "0deg");
+    card.style.setProperty("--tilt-y", "0deg");
+    card.style.setProperty("--shine-opacity", "0");
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -61,17 +83,18 @@ function Login({ onLogin }: { onLogin: (account: Account) => void }) {
 
   return (
     <main className="login-shell">
-      <div className="login-brand">ClassDesk</div>
-      <section className="login-panel">
+      <div className="login-brand"><span className="login-version">v{version}</span><strong>ClassDesk</strong></div>
+      <div className="login-card-stage" onPointerMove={moveCard} onPointerLeave={resetCard} onPointerCancel={resetCard}>
+      <section className="login-panel" aria-label="账号登录">
         <form onSubmit={submit}>
-          <h2>欢迎回来</h2>
-          <p className="muted">使用班级分配的账号进入工作台。</p>
+          <h2>登录</h2>
           <label>学号或邮箱<input name="identifier" autoComplete="username" required /></label>
           <label>密码<input name="password" type="password" autoComplete="current-password" required /></label>
           {error && <p className="error" role="alert">{error}</p>}
           <button className="primary" disabled={submitting}>{submitting ? "登录中…" : "登录"}</button>
         </form>
       </section>
+      </div>
     </main>
   );
 }
