@@ -41,7 +41,7 @@ function database(
         },
         all() {
           if (sql.includes("FROM attendance_sessions")) return Promise.resolve({ results: session ? [session] : [] });
-          if (sql.includes("FROM students")) return Promise.resolve({ results: students });
+          if (sql.includes("FROM students")) return Promise.resolve({ results: sql.includes("accounts.is_active = 1") ? students.filter((student) => student.is_active === 1) : students });
           if (sql.includes("FROM attendance_records")) return Promise.resolve({ results: records });
           return Promise.resolve({ results: [] });
         },
@@ -86,6 +86,27 @@ describe("attendance routes", () => {
     expect(exportResponse?.status).toBe(role ? 403 : 401);
     expect(policyResponse?.status).toBe(role ? 403 : 401);
     expect(fixture.statements.some((statement) => statement.sql.includes("INSERT INTO app_settings"))).toBe(false);
+  });
+
+  it("omits disabled students from the current list without deleting history", async () => {
+    const fixture = database("owner", [...studentRows, { ...studentRows[0], id: "disabled", display_name: "停用模拟学生", is_active: 0 }]);
+    const response = await handleAttendanceRoute(new Request("https://classdesk.test/api/attendance?date=2026-09-18&period=morning", {
+      headers: { Cookie: "classdesk_session=test" },
+    }), { DB: fixture.db } as Env);
+    expect(response?.status).toBe(200);
+    const body = await response!.json() as { students: Array<{id:string}> };
+    expect(body.students.map((student) => student.id)).not.toContain("disabled");
+    expect(fixture.statements.some(({ sql }) => /DELETE|UPDATE/.test(sql))).toBe(false);
+  });
+
+  it("does not add disabled students when creating a new session", async () => {
+    const fixture = database("owner", [...studentRows, { ...studentRows[0], id: "disabled", is_active: 0 }], false);
+    const response = await handleAttendanceRoute(new Request("https://classdesk.test/api/attendance/sessions", {
+      method: "POST", headers: { Origin: "https://classdesk.test", Cookie: "classdesk_session=test", "Content-Type": "application/json" },
+      body: JSON.stringify({ date: "2026-10-06", period: "morning" }),
+    }), { DB: fixture.db } as Env);
+    expect(response?.status).toBe(201);
+    expect(fixture.statements.filter(({sql})=>sql.includes("INSERT INTO attendance_records")).some(({args})=>args.includes("disabled"))).toBe(false);
   });
 
   it("rejects invalid export date ranges before reading attendance records", async () => {

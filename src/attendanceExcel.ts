@@ -30,7 +30,7 @@ export async function buildDefaultAttendanceWorkbook(data: AttendanceExportData)
     if (excluded && students.length) {
       applyRow(row, templateFormat.dividerRow);
       sheet.mergeCells(row, 1, row, 14);
-      sheet.getCell(row++, 1).value = "免考勤";
+      sheet.getCell(row++, 1).value = "*考公考研/长期请假：";
     }
     for (const student of students) {
       applyRow(row, excluded ? templateFormat.exemptRow : templateFormat.normalRow);
