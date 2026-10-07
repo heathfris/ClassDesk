@@ -13,6 +13,8 @@
 
 API 创建添加 `feedback` 来源标签，以及 `bug` 或 `enhancement` 分类；人工 Issues 使用 `.github/ISSUE_TEMPLATE` 的故障/改进表单。接口字段、权限、脱敏与确认签名见反馈接线文档；不会把 GitHub Token、GLM Key 或原始账号资料传到前端。
 
+模型输出的“待补充信息”也经过过滤，不能要求提供密码、Cookie、Token、密钥或身份资料；新解析和旧已保存候选渲染均执行，保留非敏感的复现诊断。
+
 ## 1. 最小架构
 
 ```text

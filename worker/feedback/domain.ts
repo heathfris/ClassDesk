@@ -42,6 +42,10 @@ function list(value: unknown, identities: string[]): string[] {
   return value.map((item) => field(item, 300, true, identities));
 }
 
+function safeMissingDetails(details: string[]): string[] {
+  return details.filter((detail) => !/密码|口令|密钥|秘钥|凭据|验证码|学号|姓名|手机号|电话|邮箱|身份证|住址|家庭地址|账号|账户|用户名|password|cookie|token|secret|authorization|api[_ -]?key|session|credential/i.test(detail));
+}
+
 export function parseDraft(content: string, duplicateNumbers: number[], identities: string[] = []): Draft {
   if (content.length > 12000) throw new Error("invalid_draft");
   const value = JSON.parse(content) as Record<string, unknown>;
@@ -49,7 +53,7 @@ export function parseDraft(content: string, duplicateNumbers: number[], identiti
   const draft: Draft = {
     decision: value.decision as Draft["decision"], kind: value.kind as Draft["kind"],
     title: field(value.title, 80, true, identities).replace(/[\r\n]/g, " "), observed: field(value.observed, 1200, false, identities),
-    steps: list(value.steps, identities), expected: field(value.expected, 600, false, identities), missing: list(value.missing, identities), reason: field(value.reason, 400, true, identities),
+    steps: list(value.steps, identities), expected: field(value.expected, 600, false, identities), missing: safeMissingDetails(list(value.missing, identities)), reason: field(value.reason, 400, true, identities),
     duplicateNumber: value.duplicateNumber === null ? null : Number(value.duplicateNumber),
   };
   if (draft.decision === "duplicate" && (!Number.isInteger(draft.duplicateNumber) || !duplicateNumbers.includes(draft.duplicateNumber!))) throw new Error("invalid_duplicate");
@@ -59,12 +63,13 @@ export function parseDraft(content: string, duplicateNumbers: number[], identiti
 }
 
 export function buildIssueBody(draft: Draft, page: string, id: string): string {
+  const missing = safeMissingDetails(draft.missing);
   return [
     "用户反馈，尚未复现核实。", `所在功能：${page || "工作台"}`,
     "", "## 反馈现象", draft.observed || "待补充",
     "", "## 用户提供的操作步骤", draft.steps.length ? draft.steps.map((step, index) => `${index + 1}. ${step}`).join("\n") : "待补充",
     "", "## 期望结果", draft.expected || "待补充",
-    "", "## 待补充信息", draft.missing.length ? draft.missing.map((item) => `- ${item}`).join("\n") : "暂无；仍需复现核实。",
+    "", "## 待补充信息", missing.length ? missing.map((item) => `- ${item}`).join("\n") : "暂无；仍需复现核实。",
     "", `匿名反馈编号：${id}`, `<!-- classdesk-feedback:${id} -->`,
   ].join("\n");
 }
