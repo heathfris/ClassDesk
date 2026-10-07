@@ -3,7 +3,15 @@
 - 状态：已确认
 - 确认日期：2026-09-14
 - 业务基线：`docs/requirements.md`
-- 当前主线功能基线：`origin/main@836a29a`（`v0.1.2`）；本地 `codex/attendance-geolocation` 分支在此基线上增加尚未部署的定位签到；`codex/submission-upload@85cd6fc` 为历史提交功能基线。
+- 当前发布版本：`v0.3.0`，基于主线 `v0.2.3` 增加 GLM 反馈整理、邮件确认和及时队列；主线提交与两端运行回执见 `HANDOFF.md`。
+
+### v0.3.0 反馈处理
+
+原始反馈留在站点最近 50 条记录并发管理员邮箱；独立 `feedback_triage` 保存脱敏任务。Queue 消息只含匿名编号和阶段，D1 是状态依据：无效不创建、具体故障自动创建、建议/含糊问题候选确认、重复关联已有 Issue。GLM 一次产出分类和具体草稿，候选确认复用草稿而不重复调用。正文标明尚未复现，不编造根因。
+
+正式 Queue `classdesk-feedback` 对应正式仓库 `heathfris/ClassDesk`；TEST Queue `classdesk-feedback-test` 对应 `heathfris/ClassDesk-feedback-test`。各批次一条、等待 0、最大并发 2。状态条件领取与租约保护重复消息，小时 Cron 最多补投 20 处理任务和 20 通知。明确 GitHub 4xx 拒绝有限重试；网络/响应损坏/落库失败等不确定创建只查询匿名标记，不重发 POST。预算每日 20 次 GLM、每月 2M token，暂停不阻塞已确认创建与通知。
+
+API 创建添加 `feedback` 来源标签，以及 `bug` 或 `enhancement` 分类；人工 Issues 使用 `.github/ISSUE_TEMPLATE` 的故障/改进表单。接口字段、权限、脱敏与确认签名见反馈接线文档；不会把 GitHub Token、GLM Key 或原始账号资料传到前端。
 
 ## 1. 最小架构
 
@@ -15,14 +23,16 @@ Windows / macOS 浏览器
         │                    Cloudflare Worker
         │                    ├─ Static Assets：React 页面
         │                    ├─ D1：账号和业务记录
-        │                    └─ R2 Binding：私有文件读取/删除
+        │                    ├─ R2 Binding：私有文件读取/删除
+        │                    └─ 反馈 Queue：筛查 → 创建 → 通知
         │
         └─ 短时效上传地址 ───────────→ R2 私有存储桶
 
-Cron Trigger ──→ Worker 将到期任务移入回收站并清理到期任务文件
+Cron Trigger ──→ Worker 清理到期任务文件、物化台账并批量补投未完成反馈
+反馈 Queue ──→ 同一 Worker 消费者 ──→ GLM / GitHub Issues / 管理员邮箱
 ```
 
-生产 V1 使用一个可部署应用、一个 D1 数据库和一个 R2 存储桶；另有独立的测试 Worker、D1 和 R2，不与生产共享。没有传统服务器、Pages、PocketBase、KV、Durable Objects、Queues 或自建备份服务。
+生产使用一个可部署应用、一个 D1 数据库、一个私有 R2 存储桶和一个反馈 Queue；TEST 使用独立的同类资源，不复制业务数据。没有传统服务器、Pages、PocketBase、KV、Durable Objects 或自建备份服务。
 
 ## 2. 技术选择
 
@@ -35,6 +45,7 @@ Cron Trigger ──→ Worker 将到期任务移入回收站并清理到期任�
 | 数据库 | Cloudflare D1 | 适合账号、任务、考勤、日志等关系数据 |
 | 文件 | Cloudflare R2 Standard | 私有保存作业压缩包，免费出站流量；回收站仅保留 48 小时，不使用有最低存储周期的 Infrequent Access |
 | 定时任务 | 一个 Cron Trigger | 将截止任务移入回收站、清理满 48 小时的任务及关联文件，并清理过期上传尝试 |
+| 反馈处理 | D1 状态 + Cloudflare Queues | 持久化后入队，筛查/创建/通知分阶段；小时 Cron 批量补偿，不再限制每小时一条 |
 | 会话 | D1 会话表 + HttpOnly Cookie | 支持学号登录、30 天滚动登录和主动失效 |
 | 密码 | Worker Web Crypto PBKDF2 | 不保存明文密码；参数在实现前通过安全测试固定 |
 | 作业 ZIP | 管理员浏览器流式生成 | 已上传文件本身是压缩包，不在服务器重复打包和暂存 |

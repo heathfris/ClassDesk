@@ -1,5 +1,98 @@
 # ClassDesk 当前接手文档
 
+## 2026-10-07 v0.3.0 发布审查与正式准备（最终部署回执待追加）
+
+- 用户明确授权最终 bug/性能审查、修复、版本更新、PR 合并主线、Issue 配置、正式/TEST/本地同步和现役文档同步；版本选择 v0.3.0。独立发布工作树 `.worktrees/release-feedback`，分支 `codex/release-feedback`；主线基线 `origin/main@de94ec0`，本地/TEST 已含反馈版本 `91846d5`，保留原 `local/` 和归档工作树。
+- 独立审查发现两项 Important 并完成 RED→GREEN：自然语言密码和多键 Cookie 脱敏遗漏；GitHub POST 明确 4xx 拒绝错误停留 uncertain、无法恢复。最小修复后复查无 Critical/Important 阻断，网络/5xx/损坏响应与记录失败保持不确定查询，原幂等测试保留。Issue 标签新增三项回归也先失败后通过；v0.3.0 最终配置下完整 34 文件/255 项、构建/类型检查、两配置 dry-run、Issue YAML/版本一致性、差异和凭据格式扫描通过。
+- 无登录、独立隐藏 Edge、390×844、关闭缓存的首屏实测（本机网络/代理条件）：TEST LCP/FCP 1.672s、TTFB 221ms；正式 1.480s、235ms。两者 CLS/TBT 为 0、无长任务/JS 异常/横向溢出；初始 JS 约 98KB 传输，Excel 929.55KB 懒加载未进入首屏。保留既有懒加载，不因告警额外拆包或升级依赖。发布后将重新核对 v0.3.0 两端实际资源。
+- 发布跟踪 [Issue #21](https://github.com/heathfris/ClassDesk/issues/21)。两仓库已有 `bug`/`enhancement`，新增 `feedback` 来源标签；人工故障/建议表单与 API 分类接线在本分支。新正式 PAT 实证正式私有仓库200、TEST404，成功创建 #21 证明 Issues 写权限，不上传本机宽权限 OAuth。
+- 正式 D1 仅应用新增 0015，复查无待迁移，没有导入 TEST 数据或改真实资料；独立 `classdesk-feedback` Queue 已创建（24h 保留、0 延迟）。正式 GLM/专用 PAT/独立签名 Secrets 用版本 API 暂存并激活旧代码准备版本 `3001e8ff-a3d8-433a-80eb-887fd294b00e`；原七项 Secrets 保留，总十项，原 D1/R2 与 Cron 保留。新功能随本 PR 合并由 Workers Builds 发布，TEST 由 test push 自动部署。
+- 包/锁文件升至0.3.0；生成 RuntimeBindings 并使业务 Env 保持关闭特性/TEST 的可移植类型。同步 AGENTS、需求、架构、变更记录、邮件/GLM接线与额度说明；历史计划仅保留当时证据。下一步 PR/CI、合并与三端运行复核。用户桌面凭据原文件不修改，临时密钥文件验收后删除。
+
+## 2026-10-07 反馈事件队列升级（TEST 已部署并验收，本节覆盖下方状态）
+
+- 用户批准推荐方案：隔离 TEST 使用 Cloudflare Queues，支持多条反馈持续处理及及时创建/通知。本次授权延续本地 main 整合、推送 origin/test 与隔离测试云接线；不推送 origin/main、不改正式资源。
+- 新增 TEST 队列 `classdesk-feedback-test`，ID `6b82b6fa3ce0476a8a448d080d929e93`，24 小时保留。最终官方 API/CLI 只读验证生产者、消费者各一个，均为 `classdesk-test`；实际批次 1、等待 0、并发 2、平台重试 3。D1 为 `aad4d9ff-2129-4ed8-a7b2-876b75cff7ea`，R2 为 `classdesk-test-submissions`，原十项 secrets 保留。
+- 反馈及候选确认持久化后入队；GLM/Issue/邮件分阶段执行。每批一条、等待 0 秒、最大并发 2；小时 Cron 批量补投并恢复崩溃租约。普通失败分钟退避，原预算/脱敏/确认/幂等/不确定创建约束保留；只改反馈路径、Worker 入口与类型、TEST 配置及对应测试/文档。没有新迁移或依赖。
+- 四项新回归先失败证实旧行为；实现后完整 34 文件 / 248 项测试、构建（含类型检查）、TEST 配置生成及 dry-run 通过。覆盖多任务分阶段推进、重复消息、通知失败隔离/重试上限、额度暂停、过期候选消息、入队失败持久化和 GitHub 不确定结果核对。
+- 功能提交 `1aa78d3b9363d9e976b4b1b0349ea5ade6bd7f17` 已整合本地 main 并推送 origin/test。[Actions 37592836648](https://github.com/heathfris/ClassDesk/actions/runs/37592836648) 成功，无待应用迁移。TEST 版本 `658486c7-66ab-4277-a383-119d770bd6bf` 于 08:18:33 UTC 部署且 100% 运行；小时补偿 `0 * * * *` 保留。远端 main 经 ls-remote 仍为 `de94ec0c33c8c47b0d29258b18b8cc151e042d61`。
+- 原生 Queue 合成验收（不是已发现的业务故障）：`be53e879-1f3c-4a63-9be8-b282a79927c3` 于 08:21:11.637 UTC 经正常反馈接口提交，08:21:26 创建 [测试 Issue #4](https://github.com/heathfris/ClassDesk-feedback-test/issues/4)“完成率台账页面导出Excel功能故障：选择日期范围后导出文件只有表头无数据”（约 14.4 秒），结果通知接受记录 08:21:36.669 UTC。
+- 合成功能建议 `ad3927c9-b854-4018-b47e-b5a0a84cf4c1` 保持 candidate，首发邮件失败、真实队列自动重试接受（08:22:58.043 UTC，2 次），没有阻塞 #4。通过合成 owner 会话正常 GET 确认页确认 GET 无副作用，再于 08:23:34.553 UTC 正常表单 POST；08:23:37 创建 [测试 Issue #5](https://github.com/heathfris/ClassDesk-feedback-test/issues/5)“回收站列表增加按进入时间排序选项”（约 2.4 秒），结果通知接受记录 08:23:38.260 UTC。各 `ai_attempts=1`、`issue_attempts=1`，文案与唯一匿名标记读回核对，重复确认只显示已创建。没有临时处理入口、验收 secret 或手工更改待处理状态。发送接口成功仅表示邮件服务接受，实际收件仍由用户检查；首次失败原因未确认，不能声称已修复邮件服务自身。
+- 此前用户反馈 Issue #3 只读核对已于 08:00:21.653 UTC 被邮件服务接受（1 次），不因升级重复发送。两名新合成账号 `8be40d21-e8af-44fa-925d-dff33a64410d` / `78f4b9c9-e074-4fb7-8106-4a9e4b6b47ec` 已停用，各有效会话为 0；原旧合成账号保留。临时凭据、脚本和本次 dry-run 文件删除，原 `local/` 与桌面密钥文件保留。验收回执仅在本地 main 文档提交，避免再次触发重复部署；正式上线仍需另行授权。
+
+## 2026-10-07 本地主分支整合与测试分支发布（本阶段覆盖下方状态）
+
+- 用户明确授权将反馈功能整合到本地主分支，并推送到测试端供手动验收。开始时已在 `main@1e66d6a`，相关实现未提交；远端 `main`、`test` 经 fetch 均为 `de94ec0`，不存在需要合并的远端新代码。
+- 功能已在本地 `main` 提交为 `2fce72761122dbd13336e0a45f7d476249d763ba`，21 个路径仅包含 GLM 反馈筛查、脱敏队列、候选邮件确认、Issue 创建及相关迁移/测试/说明；保留原有未跟踪 `local/`，未提交 `.wrangler/`、密钥或真实资料。
+- 本次新鲜验证：项目原生完整测试 34 文件 / 236 项通过；`npm run build`（含类型检查）通过，已有 ExcelJS 大块提示保留。构建期间沙箱阻止默认 Wrangler 日志目录写入，未影响构建退出结果；云端命令改用工作区日志路径。只读核对测试 D1 无待应用迁移，`git diff --check` 和已知凭据格式扫描通过。
+- 已将功能提交推送到 `origin/test`，现有 `deploy-test.yml` 的运行 `37577115452` 成功：`https://github.com/heathfris/ClassDesk/actions/runs/37577115452`。CI 构建通过、测试 D1 无待迁移；线上版本 `classdesk-test@bd002b09-d375-4e55-8444-121e2fd05dae` 100%。未推送远端 `main`，其仍为 `de94ec0`，未触发正式发布。
+- 部署后官方 API 只读复核：D1/R2 保持隔离绑定，原十项 secrets 保留且无临时验收 secret；`FEEDBACK_AI_ENABLED=true`、模型 `glm-4.5-air`、目标 `heathfris/ClassDesk-feedback-test`。每小时 Cron `0 * * * *` 已由流水线重新同步，修改时间 05:36:37 UTC。
+- 线上入口 `https://test.classdesk.date` 与 `/api/health` 均 200，未登录反馈读取 401、无签名候选查看 403、临时验收 POST 404。没有新增反馈、模型调用、测试 Issue 或邮件；供用户自行提交并进行邮件确认验收。本次只读验证脚本已移除。此部署回执随后作为本地文档提交保留，不再次推送触发重复部署。
+
+## 2026-10-07 候选邮件确认与 Issue 创建已验收，结果通知待重试（覆盖下方状态）
+
+- 用户实际收到候选邮件，修复来源校验后确认正常。只读核对合成候选 `e9b893cc-beb2-40ec-a26e-3147e6e40908` 于 05:15:24.998 UTC 由页面确认变为 ready；未人工改确认状态。
+- 为避免等待下一小时，在授权的隔离测试 Worker 使用限时、随机密钥、固定测试域名/仓库/匿名编号、队列仅该项的临时入口调用同一 `processFeedbackQueue`。候选于 05:22:41.024 UTC（北京时间 13:22:41）变为 issued，创建私有测试 Issue #2：`https://github.com/heathfris/ClassDesk-feedback-test/issues/2`，标题“任务管理页面增加按任务类型筛选功能”。标题、现象、期望、未复现声明和匿名标记已读回核对；仓库恰有 #1、#2，没有重复创建。此次使用已保存草稿，不再调用 GLM。
+- 本次结果通知首发失败，`mail_attempts=1`、`mail_sent_at=NULL`、通知租约到 06:22:41 UTC。原因未确认，不能声称结果邮件已发送或送达；按原每小时 Cron，下一次符合重试时间预计 07:00 UTC（北京时间 15:00），最多三次。通知重试不会重新创建 Issue。之前故障结果邮件和候选邮件的服务接受记录保留，用户确认了候选实际收件。
+- 临时入口源码、secret 和本地验收脚本/备份已移除。最终 `classdesk-test@1df29725-45e3-4db2-af7a-2055a8f9b852` 100%，代码与先前通过专项 31 项/构建的修复版本逐字节相同；此次临时代码类型检查通过。只读核对原十项 secrets 保留、临时 secret 不存在、临时 POST 返回 404，Cron 仍 `0 * * * *`，修改时间保持 04:29:02 UTC。
+- 全程只操作隔离测试资源和合成数据；正式环境未启用此功能，没有 Git commit/push/PR。用户桌面密钥原文件和原有 `local/` 保留。正式迁移、配置、部署及正式仓库 Token 仍需另行明确授权。
+
+## 2026-10-07 邮件确认来源拦截已修复（覆盖下方状态）
+
+- 用户反馈从邮件点击「确认创建 Issue」后显示“请求来源无效”。D1 仍为 candidate，未跳过确认创建候选 Issue。用户反馈已证明实际收到候选邮件并访问确认入口。
+- 根因：确认页 `Referrer-Policy: no-referrer` 使浏览器普通表单 POST 发出 `Origin: null`；严格同源校验正确拒绝。此前仅构造带 Origin 的 Request 的测试未覆盖真实表单浏览器行为。
+- 最小修复为 `strict-origin`：请求来源正常，Referer 仅含 origin、不含签名路径/查询；签名、同源限制、GET 无副作用与重复确认逻辑保留。独立隐藏 Edge、本机纯合成数据点击真实表单：修复前 403 / Origin null / candidate；修复后 200 / Origin 等于本站 / Referer 仅 origin / ready。相关回归先失败后通过；专项 6 文件 31 项、构建/类型检查通过。
+- 修复已 100% 部署测试版本 `2e481537-7e43-455d-a9d7-18c43fe3ef32`（versions upload/deploy，不修改触发器）。正式环境未动，无 Git commit/push/PR。
+- 官方 GraphQL `workersInvocationsScheduled` 只读复核：`classdesk-test` 每小时 Cron 在 05:00:46 UTC（北京时间 13:00:46）success，CPU 11,408 微秒；原生小时调度已恢复实际运行。下一次确认后通常下一小时创建，不能把用户文字回复等同于数据库已 ready。
+- 用户重新打开邮件链接并点击确认后，反馈“已经确认和正常显示”。测试 D1 只读核对候选 `e9b893cc-beb2-40ec-a26e-3147e6e40908` 已于 05:15:24.998 UTC（北京时间 13:15:24）变为 ready，未人工改队列状态；仓库仍只有故障 Issue #1。邮件收到、浏览器确认和确认入库已验收，候选创建及结果通知待下一次原生小时调度核对，预计北京时间 14:00。
+
+## 2026-10-07 测试接线完成，候选确认待用户验收（本节覆盖下方历史状态）
+
+- 最终测试版本 `59fd1c12-8751-4013-b3b4-a195c0314d15` 已部署。AI 开启，固定 `glm-4.5-air` 和私有 `heathfris/ClassDesk-feedback-test`；0015 仅应用测试 D1，正式 Worker/D1/R2 未改动。没有 Git commit/push/PR，原有 `local/` 保留。
+- 云端 GLM → 故障自动创建 → 结果邮件通过，测试 Issue #1 文案已读回核对。功能建议保持 candidate，确认邮件发送服务已接受。两次云端调用合计 1,832 token；加上前述本地直接 API 合成验证，累计 10 次 / 7,355 token。
+- 实际收件、邮件链接中的候选确认及其后创建仍等待用户回复；不得声称邮件已进入收件箱或候选已创建。候选匿名编号 `e9b893cc-beb2-40ec-a26e-3147e6e40908`；已发异步收件/确认问题，下一次用户回复后先核对该行状态。
+- 每小时配置 `0 * * * *` 已恢复，官方 API 核对 04:29:02 UTC 创建；临时入口源码/secret 已删除，旧临时密钥请求返回 404，原有十项 secrets 与测试变量保留。合成账号停用且无有效会话，临时脚本、部署 secret 文件和账号凭据已删除，桌面用户原密钥文件未动。
+- 分钟计划未观察到实际执行；首次原小时 Cron 已取走任务并暴露运行时问题，修复后真实云端处理用受保护临时入口调用同一函数验证。修复后的下一次小时 Cron 仍待观察，不把计划存在当作运行成功。专项 6 文件 31 项通过，构建/类型检查、最终 diff 检查通过。
+
+## 2026-10-07 测试接线过程记录（历史，以前述结果为准）
+
+- 用户已保存专用 Fine-grained PAT。只读验证测试私有仓库返回 200、正式私有仓库返回 404；仅上传该 PAT 为测试 `FEEDBACK_GITHUB_TOKEN`，未上传本机宽权限 OAuth Token。用户桌面两个密钥文件未修改或输出。
+- 测试 `FEEDBACK_AI_ENABLED=true`；启用版本 `5620e548-0152-478b-bb68-32df60b8fe18`，当前修复版本 `00f46406-377c-4ed7-9b65-08b551d15a37` 已 100% 部署。只读复核原 7 项 secrets 和新增 GLM/签名/GitHub 3 项全部保留。临时部署 secret 文件已删除。正式 Worker/D1/R2 未改动，未 commit/push/PR。
+- 验收期间使用命令行覆盖测试 Cron 为 `* * * * *`（API 已核对，2026-10-07 03:46:37 UTC 创建）；源配置保持 `0 * * * *`。验收结束必须不带 `--triggers` 覆盖再次部署，恢复每小时，并只读复核。
+- 合成 teacher 账号的两条反馈已通过测试站真实 POST 200：故障 `02e11587-634d-49b7-9297-61271d885ce9`，建议 `e9b893cc-beb2-40ec-a26e-3147e6e40908`。登录/退出均 200，原邮件发送返回成功。首次 Cron 于 04:00:25 UTC 取走故障任务但筛查失败，未发生模型调用；任务仍保留。
+- 根因：实际 workerd 的 `Request` 不支持 `redirect: "error"`，在发出 GitHub 请求前抛出 TypeError。纯合成 Miniflare 复现和新增 `api.runtime.test.ts` 先失败证实；3 处 provider fetch 改为 `manual`，既有 HTTP 状态检查继续拒绝重定向。专项 6 文件 31 项通过（含真实 Workers Request 构造与 302 拒绝）；构建/类型检查通过。保留只记录匿名编号、固定处理环节与错误类别的安全诊断。
+- 诊断部署重新更新过触发器，传播时间已变为 04:04:39 UTC；修复使用 versions upload/deploy，确认未再次改变 Cron 时间。仅提前两条合成任务的重试时间，保留计数。尚待修复后的真实 Cron → GLM → Issue/候选邮件 → 收件人确认验收；不可把邮件发送接口成功称为收件箱已收到。
+- 合成账号 `08a61370-e3e2-424c-9553-dca1aca7db18` 已停用，并只读复核无有效会话。`.wrangler/feedback-e2e-{state.json,seed.sql,cleanup.sql}` 及接线/提交脚本已删除；桌面原密钥文件保留。剩余临时只读诊断脚本验收后删除。
+- 04:20 UTC 后仍无新的调度，GraphQL 只记录 04:00 的成功 invocation（CPU 22,445 微秒，subrequests=0，与请求构造失败一致）。未把分钟计划声明等同于实际执行。临时增加固定测试域名/仓库、固定两条匿名编号、随机 secret、04:50 UTC 到期的保护入口，调用同一 `processFeedbackQueue` 完成真实云端验证，结束后必须移除入口和 secret。
+- 云端 GLM 两次成功调用合计 1,832 token；故障已创建私有测试 Issue #1：`https://github.com/heathfris/ClassDesk-feedback-test/issues/1`，具体标题、现象、步骤、期望和待补充信息已读回核对。结果邮件发送服务已接受。
+- 建议生成候选“任务管理页面增加按任务类型筛选功能”，邮件服务已接受（04:25:23 UTC），数据库 candidate、无 Issue 编号。已向用户请求实际收件与草稿页面确认，尚未收到验收回复。重复处理入口调用后仓库仍只有 #1，没有越过候选确认。
+
+## 2026-10-07 授权后的首次测试接线（历史记录）
+
+- 用户明确授权测试环境配置、迁移、部署和合成反馈验收，并提供桌面 GLM key 文件路径；仅从文件读取，不展示或写入源码。密钥原文件未修改。
+- Wrangler OAuth 与 GitHub CLI 在允许联网后均有效；只读核对远端 main 为 `de94ec0c33c8c47b0d29258b18b8cc151e042d61`，本地仍 `1e66d6a`（包含文档提交），未同步或 Git 提交/推送。
+- 测试 D1 `classdesk-test`（`aad4d9ff-2129-4ed8-a7b2-876b75cff7ea`）只缺 0015；已应用并再次只读核对迁移记录、新表、无待应用迁移和队列 0 条。正式 D1 未操作。
+- 用户选择新建私有 `heathfris/ClassDesk-feedback-test`，已创建并只读核对 `private=true`、Issues 启用。没有在正式仓库创建问题。本机 GitHub OAuth scope 较宽，未上传为 Worker 的运行 secret；等待只授权测试仓库的 `Issues: Read and write` fine-grained token 文件路径。
+- GLM 用 `glm-4.5-air` 调用普通 BigModel API，共 8 条纯合成请求、返回 usage 合计 5,523 token。第一轮 3/4 分类符合预期，明确故障被模型保守分到候选；提示词明确“设备/浏览器/发生时间缺失不妨碍登记具体故障”，第二轮 4/4 通过（明确故障 auto、功能建议 candidate、含糊问题 candidate、测试信息 ignore）。草稿具体且未编造根因；没有发送真实反馈或身份资料。
+- 测试配置声明固定模型/隔离仓库/确认域名和 `FEEDBACK_AI_ENABLED=false`。已通过 dry-run 核对独立 D1/R2，再使用 additive secrets-file + `--keep-vars` 部署 `classdesk-test@c8d020cf-8d6e-4b14-8dc2-19a34ae69790`；添加 `GLM_API_KEY`、`FEEDBACK_REVIEW_SECRET`，只读复核原 7 项 secrets 保留。每小时 Cron 已启用；AI 开关关闭，队列不处理。正式 Worker 未改动。
+- 线上 `test.classdesk.date` 与测试 workers.dev 健康接口 200，未登录反馈接口 401；构建（含类型检查）通过。允许测试插件使用开发 registry 后，项目原生测试入口反馈/调度 5 文件 30 项通过。之前全量回归 33 文件 235 项通过。
+- 新 secrets 的临时部署文件及纯合成验证脚本已删除；没有修改用户桌面文件。下一步仍已获授权，无需再次请求云操作授权：取得测试 GitHub Token → 配置仅测试 secret → 开启测试 AI → 使用合成测试账号提交与 Cron/邮件确认链路验收。实际邮件送达、云端 GLM、Issue 创建/确认尚未完成，不得称全部上线。
+- 用户提供 `C:\Users\15269\Desktop\GitHub Token.txt`，当前复核为空文件，尚未生成 GitHub Token。已解释并给出预填 Fine-grained Token 创建页、Only select repositories / ClassDesk-feedback-test / Issues read-write 步骤；等待用户保存，不再请求同一次云操作授权。
+- 已在独立测试 D1 创建单个 `teacher` 合成验收账号，ID `08a61370-e3e2-424c-9553-dca1aca7db18`、显示名“反馈合成验收账号”，随机密码；线上登录/退出均 200。仅用于接下来两条合成反馈，未查询学生资料。状态和随机凭据保存在已忽略 `.wrangler/feedback-e2e-state.json`，脚本 `.wrangler/feedback-e2e.mjs` 支持 prepare/submit 0/submit 1/cleanup；不要重新 prepare 覆盖账号状态。验收结束停用此账号并撤销会话、删除这些临时文件。
+- `.wrangler/connect-feedback-github.mjs` 已准备：读取用户 Token 文件但不输出值，只接受 Fine-grained 格式；验证测试私有仓库 200 且正式私有仓库 404 后暂存 `.wrangler/feedback-github-secret.json`。接入使用 additive secrets-file 部署并保留既有 secrets，成功后删除临时 secret 文件。两个脚本语法检查通过；尚未用空文件运行接入或启用 AI。
+
+## 2026-10-07 GLM 反馈筛查与邮件确认（本地完成，未上线）
+
+- 基线 `main@1e66d6a`，原有未跟踪 `local/` 保留。Git 远端检查被本机 schannel 凭据错误阻止，备用只读接口也不可访问；未 fetch/同步或依据旧说明认定远端状态。
+- 用户确认改用 GLM 开放平台普通 API，现金额度 23 元，日均约 5 条。明确故障自动建 Issue；改进建议/不清楚的描述先生成候选，通过邮件按钮打开完整草稿后确认。标题和正文整理具体场景、现象、用户提供的步骤、期望结果和待补充信息，不补造根因或声称已经验证。
+- 新增 `0015_feedback_triage.sql` 和 `worker/feedback/{domain,api,triage,review}.ts`，最小接入原反馈原子入库与现有 Cron；测试配置补充每小时 Cron。本次未向远端应用迁移。测试 Cron 上线后也会运行原有清理/台账任务，须只在独立测试绑定验收。
+- 独立脱敏快照保留待处理任务，不受个人反馈最近 50 条裁剪影响；原邮件失败仍保留队列。默认未启用 AI，不触碰新表且旧邮件流程不变。已知账号姓名/标识及常见敏感模式在入队、调用和公开前清洗，不发送附件；这不是任意个人资料的完整识别保证。
+- 每小时最多一个筛查/创建/结果查询任务；每日 20 次模型预留、每月 2,000,000 token，输出最多 1,200 token。预留按 UTF-8 输入字节数 + 输出上限保守计算，成功按合法 usage 结算，异常保留预留。预算/余额不足暂停 24 小时，同一原因只成功通知一次，任务不丢。额度控制是 token 上限，不是人民币上限；未读取实际账户余额或调用真实 GLM。
+- 邮件链接 HMAC 签名、7 天有效、GET 无副作用、同源 POST、状态条件更新；过期后可登录 owner 处理。候选确认后下次 Cron 创建并通知，通常 1 小时内。GitHub 以匿名反馈编号查重；创建返回不确定时只查询、不重发。通知失败不重复创建 Issue。
+- 验证：33 个文件、235 项全量测试通过；新增反馈专项 25 项及调度接线 1 项。队列/预算/事务使用真实内存 SQLite，外部模型/GitHub/邮件均为替身。`npm run build`（含 `tsc -b`）和 diff 检查通过。
+- 测试使用临时无 Cloudflare 插件的 Vitest 配置，结束后删除；默认测试入口的插件启动被沙箱禁止写用户目录 registry，未请求放宽权限。build 的 Wrangler 日志重定向到已忽略的 `.wrangler/verification-logs` 后成功。已存在的 ExcelJS chunk 大小告警未扩大处理范围。
+- 接线与限制见 `docs/feedback-triage-setup.md`。待单独授权：测试 D1 0015、GLM/GitHub/签名 secrets 与变量、测试部署及合成反馈端到端验收；测试需隔离 GitHub 仓库。真实 GLM 文案质量、Cloudflare CPU/时限、实际邮件送达与 GitHub 权限尚未验证。没有 commit/push/PR、真实邮件、真实 Issue、真实数据写入或部署。
+
 ## 2026-10-06 v0.2.3 优化与双环境同步（本节覆盖历史状态）
 
 - 用户授权分步 Issue、PR、合并主线、正式部署和测试分支同步。基线为 main@df789aa；隔离分支 codex/v0.2.3-ui-attendance，保留本地主线交接提交。
@@ -8,7 +101,10 @@
 - Issue #18：当前/新建考勤和导出只列有效账号，不删除历史记录；已到留空、未到/请假写原标记、未创建场次写文本 null；黄色分隔标题为“*考公考研/长期请假：”。用户指定的正式学生免考勤配置已最小更新，生效日期 2026-10-06；写入一条审计，未改变历史记录或账号状态，不公开姓名/学号。
 - Issue #19：反馈弹窗取消视角跟随和反射，登录效果保留；包信息与登录页版本为 v0.2.3。正式和测试的 D1/R2 数据继续隔离，无新迁移、轮询、依赖或云产品。
 - 实际构建配合合成接口，在 390/1180/1900px 核对名单、考勤分栏和反馈弹窗；无应用文档横向溢出。Excel 回归重新读取生成的文件验证标记规则。
-- 本地最终验证：29 个测试文件、209 项测试全部通过，类型检查、构建和 git diff --check 通过。CI、PR、部署与同步结果将在完成后补充；本节不作为已上线证据。
+- 本地最终验证：29 个测试文件、209 项测试全部通过，类型检查、构建和 git diff --check 通过。PR #20 已合并为 de94ec0，Issue #16–#19 已关闭；分支/PR CI 37441067551、37441115142 和主线 CI 37441297633 成功。
+- origin/main 与 origin/test 均同步 de94ec0；测试部署 37441345189 成功，正式 Worker 100% 版本 f19381df，测试 Worker 100% 版本 f79615c5。
+- 线上只读浏览器检查：两个站点的 v0.2.3 前端资源和健康接口均返回 200，未携带凭据访问考勤和反馈均返回 401。命令行 HTTP 403 后改用现有浏览器复核，未创建任何测试业务数据。
+- 本地 main 已同步合并提交，最终证据仅作本地文档提交，避免再次触发生产构建；原有 local/ 保留，临时合成服务、截图和 PR 文本已清理。
 
 ## 2026-10-06 v0.2.2 主线发布（本节覆盖下文历史状态）
 
