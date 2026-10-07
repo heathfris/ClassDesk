@@ -1,6 +1,15 @@
 # ClassDesk 当前接手文档
 
-## 2026-10-07 v0.3.0 发布审查与正式准备（最终部署回执待追加）
+## 2026-10-07 v0.3.0 上线与最终验收回执
+
+- 功能发布 [PR #22](https://github.com/heathfris/ClassDesk/pull/22) 已于 10:11 UTC 合并为 `002dcd6`，发布 Issue #21 已关闭；本地 main、origin/main、origin/test 同步该功能版本。main CI `37605734731`、TEST 自动部署 `37605832854` 和正式 Workers Builds `f7d8919a-93cf-41d1-b601-e470b36d8475` 均成功。
+- 实际运行版本：正式 `627b3599-e0fd-41c9-b6da-1fc5dd432469`，TEST `6d72ab2e-4f5b-4e12-9f1d-bd2c78afb12a`，均 100% 流量；两端页面 v0.3.0、health200、未登录反馈401、无效确认链接403。正式/TEST D1、R2、Queue、PAT、签名保持隔离，各保留十项 Secrets、小时 Cron。两个 Queue 均生产者/消费者各一，实际批次1/等待0/并发2/重试3。后续同版本修复的部署 UUID 以平台最新部署和对应 PR 检查为准，不以此历史 UUID 判断回退。
+- 发布后 390×844、独立隐藏 Edge、关闭缓存实测：正式 FCP/LCP 1.640s、TTFB237ms；TEST FCP2.180s/LCP2.528s、TTFB287ms。两端 CLS/TBT0、无长任务、异常或横向溢出；首屏 JS 约98KB，Excel 懒加载没有进入首屏。这是本机网络/代理下的合成检查，未代替真实用户的实地性能统计。
+- TEST 本次合成验收：明确测试文字 `c79286dc-1845-48e1-87b5-c5b6a3c65415` 被 ignore；建议 `7543be93-3324-4755-a937-de432bb6fee8` 先 candidate、确认后生成 [#8](https://github.com/heathfris/ClassDesk-feedback-test/issues/8)，标签 feedback/enhancement；具体故障 `0c2df645-15bd-4318-b50c-6fc642af4b43` 一次 GLM 后自动生成 [#9](https://github.com/heathfris/ClassDesk-feedback-test/issues/9)，标签 feedback/bug。自然语言虚构密码与多键 Cookie 在送模型的持久化快照中均已隐藏；重复确认未新增 Issue。两份结果邮件分别于10:20:25/10:21:26 UTC被邮件服务接受，不能据此声称收件箱已展示。三个新建合成账号已停用、会话已撤销，审计和反馈历史保留；没有向正式仓库创建合成业务故障。
+- 真模型验收发现 missing 要求补充新旧密码：本回执提交追加最小输出过滤，并同时保护新解析与旧候选正文渲染；提示词限定非敏感复现信息。凭据键名 classdesk_session/access_token 的遗漏也经独立复查修正。三个新回归均实际RED→GREEN；最终34文件/258项全量、构建/类型检查与正式 dry-run通过，独立复查无 Critical/Important。仅修正本次合成 #9 的敏感补充请求，没有批量改历史 Issue。
+- 现役 AGENTS、需求、架构、变更记录、邮件/GLM接线、额度与本次计划均已同步；本回执与最后输出过滤继续通过 PR/CI 合并并按现有 main/TEST自动部署机制同步。原 `local/`、归档分支/工作树和真实业务资料保留。桌面凭据原文件不修改；本次暂存生产密钥已删除，验收会话已撤销，临时脚本与浏览器资料在结束前清理。
+
+## 2026-10-07 v0.3.0 发布审查与正式准备（历史过程）
 
 - 用户明确授权最终 bug/性能审查、修复、版本更新、PR 合并主线、Issue 配置、正式/TEST/本地同步和现役文档同步；版本选择 v0.3.0。独立发布工作树 `.worktrees/release-feedback`，分支 `codex/release-feedback`；主线基线 `origin/main@de94ec0`，本地/TEST 已含反馈版本 `91846d5`，保留原 `local/` 和归档工作树。
 - 独立审查发现两项 Important 并完成 RED→GREEN：自然语言密码和多键 Cookie 脱敏遗漏；GitHub POST 明确 4xx 拒绝错误停留 uncertain、无法恢复。最小修复后复查无 Critical/Important 阻断，网络/5xx/损坏响应与记录失败保持不确定查询，原幂等测试保留。Issue 标签新增三项回归也先失败后通过；v0.3.0 最终配置下完整 34 文件/255 项、构建/类型检查、两配置 dry-run、Issue YAML/版本一致性、差异和凭据格式扫描通过。
