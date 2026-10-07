@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { testDatabase } from "./test-db";
-import { processFeedbackQueue, queueFeedbackStatement } from "./triage";
+import { enqueueFeedback, handleFeedbackTasks, processFeedbackQueue, queueFeedbackStatement } from "./triage";
+import type { FeedbackTask } from "./triage";
 
 const now = new Date("2026-10-07T01:00:00.000Z");
 const draft = { decision: "auto", kind: "bug", title: "手机端上传后一直显示处理中", observed: "上传完成后未显示结果", steps: ["手机端上传压缩包"], expected: "显示上传成功或失败", missing: ["浏览器版本"], reason: "明确故障", duplicateNumber: null };
@@ -26,7 +27,131 @@ async function enqueue(env: Env, id = "feedback-1", description = "手机端上�
   await queueFeedbackStatement(env.DB, id, description, "任务", now.toISOString()).run();
 }
 
+function queueSetup() {
+  const fixture = setup();
+  const tasks: FeedbackTask[] = [];
+  const send = vi.fn(async (task: FeedbackTask) => { tasks.push(task); });
+  Object.assign(fixture.env, { FEEDBACK_QUEUE: { send, sendBatch: vi.fn(async (messages: Array<{ body: FeedbackTask }>) => { tasks.push(...messages.map(({ body }) => body)); }) } });
+  const consume = async (bodies: unknown[], date = now) => {
+    const messages = bodies.map((body, index) => ({ id: String(index), body, attempts: 1, timestamp: date, ack: vi.fn(), retry: vi.fn() }));
+    await handleFeedbackTasks({ messages, queue: "synthetic-queue", metadata: { metrics: { backlogCount: messages.length, backlogBytes: 0 } }, ackAll: vi.fn(), retryAll: vi.fn() }, fixture.env, date);
+    return messages;
+  };
+  return { ...fixture, tasks, send, consume };
+}
+
+describe("event-driven feedback tasks", () => {
+  it("splits screening, creation and notification and drains two jobs without an hourly trigger", async () => {
+    const { env, sqlite, requests, mails, tasks, consume } = queueSetup();
+    await enqueue(env, "feedback-1"); await enqueue(env, "feedback-2");
+    await enqueueFeedback(env, "feedback-1"); await enqueueFeedback(env, "feedback-2");
+    const first = tasks.shift()!;
+    await consume([first]);
+    expect(sqlite.prepare("SELECT status FROM feedback_triage WHERE id='feedback-1'").get()).toMatchObject({ status: "ready" });
+    expect(requests.filter(r => r.method === "POST" && r.url.includes("github"))).toHaveLength(0);
+    expect(mails).toHaveLength(0);
+    for (let limit = 0; tasks.length && limit < 12; limit++) await consume([tasks.shift()!]);
+    expect(tasks).toHaveLength(0);
+    expect(sqlite.prepare("SELECT COUNT(*) AS count FROM feedback_triage WHERE status='issued' AND mail_sent_at IS NOT NULL").get()?.count).toBe(2);
+    expect(requests.filter(r => r.url.includes("bigmodel"))).toHaveLength(2);
+    expect(requests.filter(r => r.method === "POST" && r.url.includes("github"))).toHaveLength(2);
+    expect(mails).toHaveLength(2);
+    await consume([first, first, { id: "feedback-1", step: "notify", status: "issued" }]);
+    expect(requests.filter(r => r.method === "POST" && r.url.includes("github"))).toHaveLength(2);
+    expect(mails).toHaveLength(2);
+  });
+  it("retries only the failed notification while sending another result in the same batch", async () => {
+    const { env, sqlite, requests, consume } = queueSetup();
+    await enqueue(env, "feedback-1"); await enqueue(env, "feedback-2");
+    sqlite.prepare("UPDATE feedback_triage SET status='issued',draft=?,issue_number=30,issue_url=?").run(JSON.stringify(draft), issue.html_url);
+    vi.mocked(env.FEEDBACK_EMAIL!.send).mockImplementation(async (mail) => {
+      if ('text' in mail && mail.text?.includes("feedback-1")) throw Object.assign(new Error("private mail details"), { code: "E_INTERNAL_SERVER_ERROR" });
+      return { messageId: "synthetic-message" };
+    });
+    const tasks = [{ id: "feedback-1", step: "notify", status: "issued" }, { id: "feedback-2", step: "notify", status: "issued" }];
+    const messages = await consume(tasks);
+    expect(messages[0].retry).toHaveBeenCalledWith({ delaySeconds: 60 });
+    expect(messages[1].ack).toHaveBeenCalled();
+    expect(sqlite.prepare("SELECT mail_sent_at FROM feedback_triage WHERE id='feedback-2'").get()?.mail_sent_at).toBe(now.toISOString());
+    vi.mocked(env.FEEDBACK_EMAIL!.send).mockResolvedValue({ messageId: "synthetic-retry" });
+    await consume([tasks[0]], new Date(now.valueOf() + 60000));
+    expect(sqlite.prepare("SELECT mail_attempts,mail_sent_at FROM feedback_triage WHERE id='feedback-1'").get()).toMatchObject({ mail_attempts: 2, mail_sent_at: new Date(now.valueOf() + 60000).toISOString() });
+    expect(requests).toHaveLength(0);
+  });
+  it("does not send an obsolete candidate notification after confirmation", async () => {
+    const { env, sqlite, mails, consume } = queueSetup(); await enqueue(env);
+    sqlite.prepare("UPDATE feedback_triage SET status='ready',draft=?").run(JSON.stringify(draft));
+    const [message] = await consume([{ id: "feedback-1", step: "notify", status: "candidate" }]);
+    expect(message.ack).toHaveBeenCalled(); expect(mails).toHaveLength(0);
+    expect(sqlite.prepare("SELECT mail_attempts FROM feedback_triage").get()?.mail_attempts).toBe(0);
+  });
+  it("queries an ambiguous GitHub result on retry without a second creation request", async () => {
+    const { env, sqlite, mails, tasks, consume } = queueSetup(); await enqueue(env);
+    sqlite.prepare("UPDATE feedback_triage SET status='ready',draft=?").run(JSON.stringify(draft));
+    let posts = 0;
+    vi.mocked(fetch).mockImplementation(async (_input, init) => {
+      if (init?.method === "POST") { posts++; throw new Error("synthetic lost response"); }
+      return Response.json(posts ? [{ ...issue, body: "<!-- classdesk-feedback:feedback-1 -->" }] : []);
+    });
+    const [message] = await consume([{ id: "feedback-1", step: "process" }]);
+    expect(message.retry).toHaveBeenCalledWith({ delaySeconds: 60 });
+    expect(sqlite.prepare("SELECT status FROM feedback_triage").get()).toMatchObject({ status: "uncertain" });
+    await consume([{ id: "feedback-1", step: "process" }], new Date(now.valueOf() + 60000));
+    await consume(tasks.splice(0), new Date(now.valueOf() + 60000));
+    expect(posts).toBe(1); expect(mails).toHaveLength(1);
+    expect(sqlite.prepare("SELECT status,mail_sent_at FROM feedback_triage").get()).toMatchObject({ status: "issued", mail_sent_at: new Date(now.valueOf() + 60000).toISOString() });
+  });
+  it("stops a persistently failing notification after three attempts and retains its issue", async () => {
+    const { env, sqlite, consume } = queueSetup(); await enqueue(env);
+    sqlite.prepare("UPDATE feedback_triage SET status='issued',draft=?,issue_number=30,issue_url=?").run(JSON.stringify(draft), issue.html_url);
+    vi.mocked(env.FEEDBACK_EMAIL!.send).mockRejectedValue(new Error("synthetic persistent failure"));
+    const task = { id: "feedback-1", step: "notify", status: "issued" };
+    await consume([task]); await consume([task], new Date(now.valueOf() + 60000));
+    const [last] = await consume([task], new Date(now.valueOf() + 180000));
+    expect(last.ack).toHaveBeenCalled(); expect(last.retry).not.toHaveBeenCalled();
+    expect(env.FEEDBACK_EMAIL!.send).toHaveBeenCalledTimes(3);
+    expect(sqlite.prepare("SELECT status,mail_attempts,mail_sent_at FROM feedback_triage").get()).toMatchObject({ status: "issued", mail_attempts: 3, mail_sent_at: null });
+  });
+  it("preserves a completed screening if next-stage publication fails", async () => {
+    const { env, sqlite, requests, send, consume } = queueSetup(); await enqueue(env);
+    send.mockRejectedValueOnce(new Error("synthetic publish failure"));
+    const [message] = await consume([{ id: "feedback-1", step: "process" }]);
+    expect(message.retry).toHaveBeenCalledWith({ delaySeconds: 60 });
+    expect(sqlite.prepare("SELECT status,ai_attempts FROM feedback_triage").get()).toMatchObject({ status: "ready", ai_attempts: 1 });
+    await consume([{ id: "feedback-1", step: "process" }], new Date(now.valueOf() + 60000));
+    expect(requests.filter(r => r.url.includes("bigmodel"))).toHaveLength(1);
+    expect(sqlite.prepare("SELECT status FROM feedback_triage").get()).toMatchObject({ status: "issued" });
+  });
+  it("keeps budget-paused jobs durable without immediate spinning", async () => {
+    const { env, sqlite, requests, tasks, consume } = queueSetup(); await enqueue(env);
+    sqlite.prepare("INSERT INTO app_settings VALUES (?, ?, ?)").run("feedback.ai.usage", JSON.stringify({ day: "2026-10-07", month: "2026-10", count: 20, tokens: 0 }), now.toISOString());
+    const [message] = await consume([{ id: "feedback-1", step: "process" }]);
+    expect(message.ack).toHaveBeenCalled(); expect(requests).toHaveLength(0);
+    await processFeedbackQueue(env, new Date(now.valueOf() + 3600000));
+    expect(tasks).toHaveLength(0);
+    expect(sqlite.prepare("SELECT status FROM feedback_triage").get()).toMatchObject({ status: "pending" });
+  });
+  it("acknowledges malformed messages without touching providers", async () => {
+    const { requests, consume } = queueSetup();
+    const messages = await consume([null, { id: "x", step: "notify" }, { id: "../bad", step: "process" }, "invalid"]);
+    for (const message of messages) expect(message.ack).toHaveBeenCalled();
+    expect(requests).toHaveLength(0);
+  });
+});
+
 describe("durable feedback processing", () => {
+  it("compensates multiple durable jobs by publishing tasks without running providers in Cron", async () => {
+    const { env, requests } = setup();
+    const publish = vi.fn(async () => {});
+    Object.assign(env, { FEEDBACK_QUEUE: { sendBatch: publish } });
+    await enqueue(env, "feedback-1"); await enqueue(env, "feedback-2");
+    await processFeedbackQueue(env, now);
+    expect(requests).toHaveLength(0);
+    expect(publish).toHaveBeenCalledWith([
+      { body: { id: "feedback-1", step: "process" } },
+      { body: { id: "feedback-2", step: "process" } },
+    ]);
+  });
   it("does nothing with the feature disabled", async () => {
     const { env, requests } = setup(); env.FEEDBACK_AI_ENABLED = "false";
     await processFeedbackQueue(env, now);

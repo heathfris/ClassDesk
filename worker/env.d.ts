@@ -3,6 +3,7 @@ interface Env {
   FEEDBACK_FROM?: string;
   FEEDBACK_TO?: string;
   FEEDBACK_AI_ENABLED?: string;
+  FEEDBACK_QUEUE?: Queue<import("./feedback/triage").FeedbackTask>;
   GLM_API_KEY?: string;
   GLM_API_BASE_URL?: string;
   GLM_MODEL?: string;

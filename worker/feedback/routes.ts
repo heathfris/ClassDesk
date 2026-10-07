@@ -2,7 +2,7 @@ import { getCurrentAccount } from "../auth/current-user";
 import { auditStatement } from "../auth/routes";
 import { errorResponse, HttpError, readJsonObject, requireSameOrigin } from "../http";
 import { escapeHtml, redactFeedback } from "./domain";
-import { feedbackIdentities, feedbackPage, queueFeedbackStatement } from "./triage";
+import { enqueueFeedback, feedbackIdentities, feedbackPage, queueFeedbackStatement } from "./triage";
 
 export async function handleFeedbackRoute(request: Request, env: Env): Promise<Response | null> {
   if (new URL(request.url).pathname !== "/api/feedback") return null;
@@ -41,6 +41,7 @@ export async function handleFeedbackRoute(request: Request, env: Env): Promise<R
         (SELECT id FROM feedback_records WHERE account_id = ?1 ORDER BY created_at DESC, id DESC LIMIT 50)`).bind(account.id),
       ...queued,
     ]);
+    if (queued.length) await enqueueFeedback(env, id);
     const role = account.role === "owner" ? "班长" : account.role === "teacher" ? "教师" : account.isGroupLeader ? "组长" : "学生";
     const submittedAt = new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai", dateStyle: "short", timeStyle: "medium", hour12: false }).format(now);
     const text = ["ClassDesk 问题反馈", `反馈编号：${id}`, `姓名：${account.displayName}`, `身份：${role}`,

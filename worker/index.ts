@@ -6,7 +6,7 @@ import { handleAttendanceRoute } from "./attendance/routes";
 import { handleLedgerRoute, materializeCompletionLedger } from "./ledger/routes";
 import { handleFeedbackRoute } from "./feedback/routes";
 import { handleFeedbackReviewRoute } from "./feedback/review";
-import { processFeedbackQueue } from "./feedback/triage";
+import { handleFeedbackTasks, processFeedbackQueue } from "./feedback/triage";
 
 export async function handleRequest(
   request: Request,
@@ -55,6 +55,9 @@ export async function handleRequest(
 export default {
   fetch(request, env) {
     return handleRequest(request, env);
+  },
+  queue(batch, env) {
+    return handleFeedbackTasks(batch, env);
   },
   scheduled(_controller, env, ctx) {
     ctx.waitUntil(processFeedbackQueue(env).catch(() => {

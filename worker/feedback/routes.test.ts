@@ -17,6 +17,23 @@ function setup(enabled: boolean, mailFails = false) {
 }
 
 describe("feedback submission and durable queue", () => {
+  it("publishes only the feedback id after the durable write even if original mail fails", async () => {
+    const { env, sqlite, request } = setup(true, true);
+    const publish = vi.fn(async (message) => {
+      expect(sqlite.prepare("SELECT status FROM feedback_triage WHERE id = ?").get(message.id)).toMatchObject({ status: "pending" });
+    });
+    Object.assign(env, { FEEDBACK_QUEUE: { send: publish } });
+    expect((await handleFeedbackRoute(request, env))?.status).toBe(502);
+    expect(publish).toHaveBeenCalledWith({ id: "00000000-0000-4000-8000-000000000001", step: "process" });
+  });
+  it("retains committed work for compensation when queue publishing fails", async () => {
+    const { env, sqlite, request } = setup(true);
+    const publish = vi.fn(async () => { throw new Error("synthetic queue unavailable"); });
+    Object.assign(env, { FEEDBACK_QUEUE: { send: publish } });
+    expect((await handleFeedbackRoute(request, env))?.status).toBe(200);
+    expect(publish).toHaveBeenCalledTimes(1);
+    expect(sqlite.prepare("SELECT status FROM feedback_triage").get()).toMatchObject({ status: "pending" });
+  });
   it("preserves the existing email-only flow when AI is disabled", async () => {
     const { env, sqlite, request, send } = setup(false);
     sqlite.exec("DROP TABLE feedback_triage");

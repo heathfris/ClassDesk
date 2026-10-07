@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { testDatabase } from "./test-db";
 import { reviewToken } from "./domain";
 import { handleFeedbackReviewRoute } from "./review";
@@ -17,6 +17,17 @@ async function setup(expiration = new Date(Date.now() + 86400000).toISOString())
 }
 
 describe("mail review confirmation", () => {
+  it("publishes the confirmed job once and does not promise an hourly wait", async () => {
+    const { env, sqlite, url, token } = await setup();
+    const publish = vi.fn(async () => { expect(sqlite.prepare("SELECT status FROM feedback_triage").get()).toMatchObject({ status: "ready" }); });
+    Object.assign(env, { FEEDBACK_AI_ENABLED: "true", FEEDBACK_QUEUE: { send: publish } });
+    const post = () => new Request(url.split("?")[0], { method: "POST", headers: { Origin: "https://classdesk.test", "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ token, action: "create" }) });
+    const response = await handleFeedbackReviewRoute(post(), env);
+    expect(await response?.text()).not.toContain("1 小时");
+    expect(publish).toHaveBeenCalledWith({ id: "feedback-1", step: "process" });
+    await handleFeedbackReviewRoute(post(), env);
+    expect(publish).toHaveBeenCalledTimes(1);
+  });
   it("renders the full issue draft on GET without changing its state", async () => {
     const { env, sqlite, url } = await setup();
     const response = await handleFeedbackReviewRoute(new Request(url), env);
