@@ -1,10 +1,8 @@
 import { getCurrentAccount } from "../auth/current-user";
 import { auditStatement } from "../auth/routes";
 import { errorResponse, HttpError, readJsonObject, requireSameOrigin } from "../http";
-
-function escapeHtml(value: string) {
-  return value.replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]!);
-}
+import { escapeHtml, redactFeedback } from "./domain";
+import { feedbackIdentities, feedbackPage, queueFeedbackStatement } from "./triage";
 
 export async function handleFeedbackRoute(request: Request, env: Env): Promise<Response | null> {
   if (new URL(request.url).pathname !== "/api/feedback") return null;
@@ -34,11 +32,14 @@ export async function handleFeedbackRoute(request: Request, env: Env): Promise<R
       WHERE app_settings.updated_at <= ?4 AND (json_extract(app_settings.value, '$.day') != ?2 OR json_extract(app_settings.value, '$.count') < 5)
       RETURNING key`).bind(`feedback.limit.${account.id}`, day, now.toISOString(), new Date(now.valueOf() - 60_000).toISOString()).first<{ key: string }>();
     if (!reserved) throw new HttpError(429, "请间隔至少 1 分钟提交，每个账号每天最多提交 5 次");
+    const queued = env.FEEDBACK_AI_ENABLED === "true" ? [queueFeedbackStatement(env.DB, id,
+      redactFeedback(description, await feedbackIdentities(env.DB)), feedbackPage(page), now.toISOString())] : [];
     await env.DB.batch([
       env.DB.prepare(`INSERT INTO feedback_records (id, account_id, description, page, status, created_at)
         VALUES (?1, ?2, ?3, ?4, 'sending', ?5)`).bind(id, account.id, description, page, now.toISOString()),
       env.DB.prepare(`DELETE FROM feedback_records WHERE account_id = ?1 AND id NOT IN
         (SELECT id FROM feedback_records WHERE account_id = ?1 ORDER BY created_at DESC, id DESC LIMIT 50)`).bind(account.id),
+      ...queued,
     ]);
     const role = account.role === "owner" ? "班长" : account.role === "teacher" ? "教师" : account.isGroupLeader ? "组长" : "学生";
     const submittedAt = new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai", dateStyle: "short", timeStyle: "medium", hour12: false }).format(now);

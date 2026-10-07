@@ -19,7 +19,11 @@
     "run_worker_first": ["/api/*", "/_AMapService/*"]
   },
   "vars": {
-    "R2_BUCKET_NAME": "classdesk-test-submissions"
+    "R2_BUCKET_NAME": "classdesk-test-submissions",
+    "FEEDBACK_AI_ENABLED": "true",
+    "GLM_MODEL": "glm-4.5-air",
+    "FEEDBACK_GITHUB_REPOSITORY": "heathfris/ClassDesk-feedback-test",
+    "FEEDBACK_PUBLIC_ORIGIN": "https://test.classdesk.date"
   },
   "send_email": [
     {
@@ -42,5 +46,8 @@
   ],
   "observability": {
     "enabled": true
+  },
+  "triggers": {
+    "crons": ["0 * * * *"]
   }
 }
