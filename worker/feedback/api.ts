@@ -37,8 +37,9 @@ export function issueUrl(env: Env, number: number) {
   return `https://github.com/${githubRepository(env)}/issues/${number}`;
 }
 
-export async function postIssue(env: Env, title: string, body: string): Promise<number> {
-  const response = await fetch(`https://api.github.com/repos/${githubRepository(env)}/issues`, { method: "POST", headers: githubHeaders(env), body: JSON.stringify({ title, body }), signal: AbortSignal.timeout(10000), redirect: "manual" });
+export async function postIssue(env: Env, title: string, body: string, kind: Draft["kind"] = "other"): Promise<number> {
+  const labels = ["feedback", ...(kind === "bug" ? ["bug"] : kind === "improvement" ? ["enhancement"] : [])];
+  const response = await fetch(`https://api.github.com/repos/${githubRepository(env)}/issues`, { method: "POST", headers: githubHeaders(env), body: JSON.stringify({ title, body, labels }), signal: AbortSignal.timeout(10000), redirect: "manual" });
   if (response.status !== 201) throw new ProviderError(`github_create_${response.status}`);
   const result = await response.json() as { number?: number };
   if (!Number.isInteger(result.number) || result.number! <= 0) throw new ProviderError("github_invalid_response");

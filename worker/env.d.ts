@@ -1,5 +1,6 @@
-interface Env {
-  FEEDBACK_EMAIL?: SendEmail;
+interface Env extends Pick<RuntimeBindings, "DB" | "SUBMISSIONS"> {
+  R2_BUCKET_NAME: string;
+  FEEDBACK_EMAIL?: RuntimeBindings["FEEDBACK_EMAIL"];
   FEEDBACK_FROM?: string;
   FEEDBACK_TO?: string;
   FEEDBACK_AI_ENABLED?: string;

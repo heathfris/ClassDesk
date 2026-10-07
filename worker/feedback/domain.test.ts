@@ -27,6 +27,21 @@ describe("feedback issue drafts", () => {
     expect(body).toContain("<!-- classdesk-feedback:feedback-1 -->");
     expect(body).not.toContain("根因");
   });
+  it("redacts passwords expressed in natural language before external processing", () => {
+    for (const raw of ["我把密码改为 Abcd1234 后无法登录", "我把密码改为了 Abcd1234 后无法登录", "密码修改为 Abcd1234 后无法登录", "初始密码是 1234，登录失败", "密码设置为 abcXYZ123 后无法登录"]) {
+      const safe = redactFeedback(raw);
+      for (const secret of ["Abcd1234", "1234", "abcXYZ123"]) expect(safe).not.toContain(secret);
+      expect(safe).toContain("登录");
+    }
+  });
+  it("redacts all cookie fields while preserving the following problem description", () => {
+    const raw = "Cookie: theme=light; classdesk_session=syntheticcredential; other_session=anothercredential\n反馈：上传失败";
+    const safe = redactFeedback(raw);
+    expect(safe).not.toContain("syntheticcredential");
+    expect(safe).not.toContain("anothercredential");
+    expect(safe).toContain("上传失败");
+    expect(redactFeedback("Cookie: classdesk_session=secret 请修复上传卡住")).toContain("请修复上传卡住");
+  });
   it("binds review signatures to one feedback and its expiration", async () => {
     const token = await reviewToken("a".repeat(32), "id-1", "2026-10-14T00:00:00.000Z");
     expect(await verifyReviewToken("a".repeat(32), "id-1", "2026-10-14T00:00:00.000Z", token)).toBe(true);

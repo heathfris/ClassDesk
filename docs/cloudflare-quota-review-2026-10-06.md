@@ -1,5 +1,11 @@
 # ClassDesk 免费额度核查（2026-10-06）
 
+## v0.3.0 反馈队列补充（2026-10-07）
+
+正式与 TEST 各有一个免费 Queue，24 小时消息保留；空队列不调用消费者。每条反馈通常筛查/创建/通知 3–4 条消息，正常每条消息一次写入、读取、删除，按每天约 5 条估算约 45–60 次 Queue 操作，远低于免费每天 10,000 次；重试另计。小时 Cron 一次批量补投最多 40 条，由 Queue 分阶段处理，不在一次 Cron 集中执行所有模型请求。D1 保留任务，所以队列消息失效不会删除待处理事实。
+
+GLM 是另计的开放平台 token 费用，保留每天 20 次尝试和每月 2M token 的应用预算；不能据此保证用户现金余额使用期限。后面的 D1/R2 数字是 2026-10-06 历史窗口，未作为当前全账号剩余额度。来源：[Queues pricing](https://developers.cloudflare.com/queues/platform/pricing/)、[Queues batching and retries](https://developers.cloudflare.com/queues/configuration/batching-retries/)。
+
 ## 实际只读统计
 
 来源：项目 Wrangler 4.131.1 的 `d1 info`、`r2 bucket info --json`。统计均为 Cloudflare 返回值，不等同于全账号账单或 UTC 当日用量；没有读取真实学生资料或文件正文。

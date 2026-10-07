@@ -1,0 +1,47 @@
+name: 故障反馈
+description: 描述能复现的异常，便于排查和验证修复。
+title: "[故障] "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "请描述产品行为，不要填写密码、Cookie、姓名、学号或作业附件。也可以在 ClassDesk 内提交反馈，后台会整理并通知处理结果。"
+  - type: input
+    id: version
+    attributes:
+      label: 使用版本
+      description: 登录页 ClassDesk 右侧显示的版本号。
+      placeholder: v0.3.0
+    validations:
+      required: true
+  - type: dropdown
+    id: feature
+    attributes:
+      label: 所在功能
+      options: [登录与账号, 任务与作业, 考勤签到, 完成率台账, 学生管理, 回收站, 问题反馈, 其他]
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 操作步骤
+      placeholder: "1. 打开哪个页面\n2. 点击或填写什么\n3. 出现了什么"
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: 实际结果
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望结果
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: 设备与浏览器（可选）
+      placeholder: 手机 / 电脑，浏览器名称与版本

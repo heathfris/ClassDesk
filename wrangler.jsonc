@@ -9,7 +9,11 @@
     "run_worker_first": ["/api/*", "/_AMapService/*"]
   },
   "vars": {
-    "R2_BUCKET_NAME": "classdesk-submissions"
+    "R2_BUCKET_NAME": "classdesk-submissions",
+    "FEEDBACK_AI_ENABLED": "true",
+    "GLM_MODEL": "glm-4.5-air",
+    "FEEDBACK_GITHUB_REPOSITORY": "heathfris/ClassDesk",
+    "FEEDBACK_PUBLIC_ORIGIN": "https://classdesk.date"
   },
   "send_email": [
     {
@@ -30,6 +34,10 @@
       "bucket_name": "classdesk-submissions"
     }
   ],
+  "queues": {
+    "producers": [{ "binding": "FEEDBACK_QUEUE", "queue": "classdesk-feedback" }],
+    "consumers": [{ "queue": "classdesk-feedback", "max_batch_size": 1, "max_batch_timeout": 0, "max_retries": 3, "max_concurrency": 2 }]
+  },
   "triggers": {
     "crons": ["0 * * * *"]
   },

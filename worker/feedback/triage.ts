@@ -103,15 +103,17 @@ async function issueFeedback(env: Env, job: FeedbackJob, now: Date) {
       const identities = await feedbackIdentities(env.DB);
       const draft = parseDraft(job.draft!, [], identities);
       posted = true;
-      number = await postIssue(env, draft.title, buildIssueBody(draft, job.page, job.id));
+      number = await postIssue(env, draft.title, buildIssueBody(draft, job.page, job.id), draft.kind);
     }
     await env.DB.prepare(`UPDATE feedback_triage SET status = 'issued', issue_number = ?1, issue_url = ?2, last_error = NULL,
       lease_until = NULL, mail_sent_at = NULL, mail_attempts = 0, next_attempt_at = NULL, updated_at = ?3 WHERE id = ?4 AND status = 'creating'`)
       .bind(number, issueUrl(env, number), stamp, job.id).run();
   } catch (error) {
-    const status = posted ? "uncertain" : job.issue_attempts + 1 >= 3 ? "failed" : "ready";
+    // A definitive rejection created nothing; lost responses and server errors may have.
+    const uncertain = posted && !(error instanceof ProviderError && /^github_create_(400|401|403|404|410|422|429)$/.test(error.code));
+    const status = uncertain ? "uncertain" : job.issue_attempts + 1 >= 3 ? "failed" : "ready";
     await env.DB.prepare(`UPDATE feedback_triage SET status = ?1, last_error = ?2, lease_until = NULL, next_attempt_at = ?3, updated_at = ?4
-      WHERE id = ?5 AND status = 'creating'`).bind(status, posted ? "github_result_uncertain" : error instanceof ProviderError ? error.code : "github_read_failed", new Date(now.valueOf() + retryInterval(env, job.issue_attempts + 1)).toISOString(), stamp, job.id).run();
+      WHERE id = ?5 AND status = 'creating'`).bind(status, uncertain ? "github_result_uncertain" : error instanceof ProviderError ? error.code : "github_read_failed", new Date(now.valueOf() + retryInterval(env, job.issue_attempts + 1)).toISOString(), stamp, job.id).run();
   }
 }
 

@@ -45,7 +45,8 @@
     }
   ],
   "observability": {
-    "enabled": true
+    "enabled": true,
+    "traces": { "enabled": true }
   },
   "queues": {
     "producers": [{ "binding": "FEEDBACK_QUEUE", "queue": "classdesk-feedback-test" }],

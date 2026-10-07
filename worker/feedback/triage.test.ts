@@ -41,6 +41,46 @@ function queueSetup() {
 }
 
 describe("event-driven feedback tasks", () => {
+  it.each([["bug", "bug"], ["improvement", "enhancement"], ["other", null]] as const)("labels a confirmed %s issue by its kind", async (kind, label) => {
+    const { env, sqlite, requests, consume } = queueSetup();
+    await enqueue(env);
+    sqlite.prepare("UPDATE feedback_triage SET status='ready',draft=? WHERE id='feedback-1'")
+      .run(JSON.stringify({ ...draft, kind, decision: "candidate" }));
+    await consume([{ id: "feedback-1", step: "process" }]);
+    const posted = requests.find(r => r.method === "POST" && r.url.includes("github"));
+    expect(JSON.parse(posted!.body).labels).toEqual(["feedback", ...(label ? [label] : [])]);
+  });
+  it("retries an explicitly rejected GitHub create after service recovery without rescreening", async () => {
+    const { env, sqlite, requests, consume } = queueSetup();
+    await enqueue(env);
+    await consume([{ id: "feedback-1", step: "process" }]);
+    const normalFetch = globalThis.fetch;
+    const rejected = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      if (String(input).includes("github") && init?.method === "POST") return Response.json({ error: "rate limit" }, { status: 429 });
+      return normalFetch(input, init);
+    });
+    vi.stubGlobal("fetch", rejected);
+    const [message] = await consume([{ id: "feedback-1", step: "process" }]);
+    expect(sqlite.prepare("SELECT status,last_error,issue_attempts FROM feedback_triage WHERE id='feedback-1'").get())
+      .toMatchObject({ status: "ready", last_error: "github_create_429", issue_attempts: 1 });
+    expect(message.retry).toHaveBeenCalledWith({ delaySeconds: 60 });
+    vi.stubGlobal("fetch", normalFetch);
+    await consume([{ id: "feedback-1", step: "process" }], new Date(now.valueOf() + 60000));
+    expect(sqlite.prepare("SELECT status,ai_attempts,issue_attempts FROM feedback_triage WHERE id='feedback-1'").get())
+      .toMatchObject({ status: "issued", ai_attempts: 1, issue_attempts: 2 });
+    expect(requests.filter(r => r.url.includes("bigmodel"))).toHaveLength(1);
+  });
+  it("stops definitively rejected creates after three attempts and preserves the draft", async () => {
+    const { env, sqlite, consume } = queueSetup();
+    await enqueue(env);
+    await consume([{ id: "feedback-1", step: "process" }]);
+    const normalFetch = globalThis.fetch;
+    vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request, init?: RequestInit) =>
+      String(input).includes("github") && init?.method === "POST" ? Response.json({}, { status: 403 }) : normalFetch(input, init)));
+    for (const delay of [0, 60000, 180000]) await consume([{ id: "feedback-1", step: "process" }], new Date(now.valueOf() + delay));
+    expect(sqlite.prepare("SELECT status,issue_attempts,last_error,draft FROM feedback_triage WHERE id='feedback-1'").get())
+      .toMatchObject({ status: "failed", issue_attempts: 3, last_error: "github_create_403", draft: expect.any(String) });
+  });
   it("splits screening, creation and notification and drains two jobs without an hourly trigger", async () => {
     const { env, sqlite, requests, mails, tasks, consume } = queueSetup();
     await enqueue(env, "feedback-1"); await enqueue(env, "feedback-2");

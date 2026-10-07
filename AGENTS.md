@@ -9,9 +9,9 @@
 ClassDesk 是潍坊学院 2023 级数字媒体技术班的单班级工作台，覆盖账号登录、任务发布、作业收集、提交查看、批量导出、学生管理，以及后续的考勤、请假和 Excel 台账。
 
 - 远端主线是 `origin/main`；开始工作前检查 Git 状态、当前提交和远端是否有新提交。
-- 当前功能基线为 `origin/main@d22458c`（`v0.1.2`），已包含今日考勤场次与点名及`测试`任务类型；2026-09-20 新增完成率台账（`0011_completion_ledger.sql`，生产 Worker `f9361cc0`）。
-- 迁移状态：`0009_assignment_test_kind.sql` 已于 2026-09-18 应用到远端 D1 并只读复核通过；仓库中的原版脚本在已有数据的库上会外键失败，修正版见 PR #13（`codex/issue-12-remote-d1-migration`），合并前不得按仓库旧脚本重建数据库。`0010_login_rate_limits.sql`、`0011_completion_ledger.sql` 已应用到生产与测试 D1。
-- 现役架构为 Cloudflare Worker + Static Assets + D1 + 私有 R2 + Cron；正式域名为 `classdesk.date`，`workers.dev` 是回退入口。
+- 当前发布版本为 `v0.3.0`；已包括定位考勤、完成率台账、反馈邮件、GLM 脱敏筛查、候选邮件确认与及时队列。具体主线提交、部署回执及验收边界以 `HANDOFF.md` 最新章节为准。
+- 生产与测试 D1 已应用至 `0015_feedback_triage.sql`。`0009` 已修正已有数据下的外键失败并完成迁移，不得为同步版本重跑旧迁移、重建数据库或复制测试数据。
+- 现役架构为 Cloudflare Worker + Static Assets + D1 + 私有 R2 + Cron + 反馈 Queue；正式域名为 `classdesk.date`，`workers.dev` 是回退入口。TEST 为 `test.classdesk.date`，使用独立 Worker/D1/R2/Queue。
 - 腾讯云方向已中止；`codex/archive/tencent-cloudbase-migration` 仅作历史归档，不得合并、覆盖或删除，除非用户明确授权。
 - 业务规则以当前 worktree 的 `docs/requirements.md`、`docs/architecture.md` 为准。
 
@@ -35,7 +35,7 @@ ClassDesk 是潍坊学院 2023 级数字媒体技术班的单班级工作台，�
 ## 已实现与未实现
 
 - 已实现：登录、滚动会话、角色授权、密码修改、学生账号创建/编辑/启停用/重置密码、任务草稿/发布/编辑/回收站、`练习`/`作业`/`测试`类型、应交名单快照、压缩包上传/重提、提交状态、组长本组概览、管理员下载和浏览器 ZIP 导出。
-- 学生初始密码和管理员重置密码为学号后四位；用户自助修改密码至少 4 个字符。不得把这些规则与生产账号状态混为一谈。
+- 学生初始密码和管理员重置密码为学号后四位；用户自助修改密码至少 8 个字符。不得把这些规则与生产账号状态混为一谈。
 - 已实现但尚未完成全量验收：今日考勤场次与点名、手动标记请假（单场次状态）、完成率台账与浏览器 Excel 导出（列顺序按 `attendance_order`）。
 - 未完成或未完成全量验收：正式跨日期请假、每周考勤 Excel、完整学生资料初始化、审计日志界面，以及全班真实浏览器验收。
 - `测试`任务类型所需的 `0009_assignment_test_kind.sql` 已应用到远端 D1 并复核通过；Preview 已验收`测试`草稿的创建、显示、编辑与发布，并完成`练习`、`作业`创建回归。
@@ -54,14 +54,15 @@ ClassDesk 是潍坊学院 2023 级数字媒体技术班的单班级工作台，�
 - Cloudflare 或腾讯云资源的创建、购买、删除、迁移、配置变更和部署，均需单独明确授权。
 - 若 R2 清理队列、D1 状态、Cron 运行记录或 R2 实物对象矛盾，立即停止写操作并报告阻塞；不得手工批量删除对象。
 - Cloudflare 在任何替代架构完成完整验收前均保留为回退版本。
-- 本次版本为 `v0.1.2`；功能验证使用本地 D1，除应用 `0009_assignment_test_kind.sql` 外未创建、变更或删除其他正式 Cloudflare 资源。
-- 预览地址暴露面（2026-09-18 只读核查）：`classdesk` 存在 33 个版本预览地址和 9 个别名预览地址，共 42 个 `<前缀或别名>-classdesk.heathfris-lab.workers.dev`，默认公开可访问，且**与生产共用同一套 D1 `classdesk` 与 R2 `classdesk-submissions` 绑定**——账号内不存在独立的 preview/staging 环境（`environments/preview|staging` 返回 10092）。不得把预览地址当作隔离环境，也不得在其上做写操作。
-- 关闭预览地址的可行方式是在 `wrangler.jsonc` 增加 `"preview_urls": false` 并重新部署（仅用 Dashboard 关闭会在下次 wrangler 部署时被覆盖）；用户 2026-09-18 已决定暂不处置，该项**尚未执行**，属待授权动作。
+- 本次发布为 `v0.3.0`，用户已明确授权最后审查、修复、版本更新、PR 合并、正式接线/迁移/部署与三端同步；后续新任务不能把这次授权扩大到无关资源或数据操作。
+- 生产与 TEST 均声明 `"preview_urls": false`；旧版本预览曾与生产共用 D1/R2，不得当作隔离环境写入。独立测试只使用 `wrangler.test.jsonc` 对应资源。
 - 正式 D1/R2 已存在真实使用痕迹（2026-09-18 16:17–16:39 连续 `submission.create`）。除只读检查外的任何云端操作都必须单独明确授权。
 
 ## Git 与交付
 
 - 未获明确授权，不得 commit、push、merge、创建 PR、部署或发布。一次“提交”必须先确认是学生作业提交还是 Git 提交；本地 commit 不等于允许 push。
+- `test` push 由 GitHub Actions 部署隔离 TEST；`main` 合并由 Cloudflare Workers Builds 自动正式部署。合并前先检查迁移、Secrets 和 Queue 准备，不能把主线更新视为仅修改 Git。
+- 正式反馈目标为 `heathfris/ClassDesk`，测试为 `heathfris/ClassDesk-feedback-test`；只上传各自仓库 Issues 读写的专用 PAT。原始反馈发管理员邮箱，脱敏文本交 GLM；候选必须人工确认，不能以回复聊天代替页面确认。
 - 需要提交时，只暂存用户确认的路径；绝不暂存真实数据、`outputs/` 或无关文件。
 - 完成前至少检查 Git 状态，并运行与变更最接近的测试、构建或只读验证；不要输出完整源码、完整日志或长 diff。
 - 重大阶段完成后，更新 `HANDOFF.md`：记录基线、已完成事项、验证证据、风险和下一步。若文档未被要求提交，保持本地改动即可。

@@ -1,5 +1,14 @@
 # ClassDesk 当前接手文档
 
+## 2026-10-07 v0.3.0 发布审查与正式准备（最终部署回执待追加）
+
+- 用户明确授权最终 bug/性能审查、修复、版本更新、PR 合并主线、Issue 配置、正式/TEST/本地同步和现役文档同步；版本选择 v0.3.0。独立发布工作树 `.worktrees/release-feedback`，分支 `codex/release-feedback`；主线基线 `origin/main@de94ec0`，本地/TEST 已含反馈版本 `91846d5`，保留原 `local/` 和归档工作树。
+- 独立审查发现两项 Important 并完成 RED→GREEN：自然语言密码和多键 Cookie 脱敏遗漏；GitHub POST 明确 4xx 拒绝错误停留 uncertain、无法恢复。最小修复后复查无 Critical/Important 阻断，网络/5xx/损坏响应与记录失败保持不确定查询，原幂等测试保留。Issue 标签新增三项回归也先失败后通过；v0.3.0 最终配置下完整 34 文件/255 项、构建/类型检查、两配置 dry-run、Issue YAML/版本一致性、差异和凭据格式扫描通过。
+- 无登录、独立隐藏 Edge、390×844、关闭缓存的首屏实测（本机网络/代理条件）：TEST LCP/FCP 1.672s、TTFB 221ms；正式 1.480s、235ms。两者 CLS/TBT 为 0、无长任务/JS 异常/横向溢出；初始 JS 约 98KB 传输，Excel 929.55KB 懒加载未进入首屏。保留既有懒加载，不因告警额外拆包或升级依赖。发布后将重新核对 v0.3.0 两端实际资源。
+- 发布跟踪 [Issue #21](https://github.com/heathfris/ClassDesk/issues/21)。两仓库已有 `bug`/`enhancement`，新增 `feedback` 来源标签；人工故障/建议表单与 API 分类接线在本分支。新正式 PAT 实证正式私有仓库200、TEST404，成功创建 #21 证明 Issues 写权限，不上传本机宽权限 OAuth。
+- 正式 D1 仅应用新增 0015，复查无待迁移，没有导入 TEST 数据或改真实资料；独立 `classdesk-feedback` Queue 已创建（24h 保留、0 延迟）。正式 GLM/专用 PAT/独立签名 Secrets 用版本 API 暂存并激活旧代码准备版本 `3001e8ff-a3d8-433a-80eb-887fd294b00e`；原七项 Secrets 保留，总十项，原 D1/R2 与 Cron 保留。新功能随本 PR 合并由 Workers Builds 发布，TEST 由 test push 自动部署。
+- 包/锁文件升至0.3.0；生成 RuntimeBindings 并使业务 Env 保持关闭特性/TEST 的可移植类型。同步 AGENTS、需求、架构、变更记录、邮件/GLM接线与额度说明；历史计划仅保留当时证据。下一步 PR/CI、合并与三端运行复核。用户桌面凭据原文件不修改，临时密钥文件验收后删除。
+
 ## 2026-10-07 反馈事件队列升级（TEST 已部署并验收，本节覆盖下方状态）
 
 - 用户批准推荐方案：隔离 TEST 使用 Cloudflare Queues，支持多条反馈持续处理及及时创建/通知。本次授权延续本地 main 整合、推送 origin/test 与隔离测试云接线；不推送 origin/main、不改正式资源。
