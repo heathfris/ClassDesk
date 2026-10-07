@@ -3,9 +3,11 @@
 ## 2026-10-07 本地主分支整合与测试分支发布（本阶段覆盖下方状态）
 
 - 用户明确授权将反馈功能整合到本地主分支，并推送到测试端供手动验收。开始时已在 `main@1e66d6a`，相关实现未提交；远端 `main`、`test` 经 fetch 均为 `de94ec0`，不存在需要合并的远端新代码。
-- 本次提交仅包含 GLM 反馈筛查、脱敏队列、候选邮件确认、Issue 创建及相关迁移/测试/说明；保留原有未跟踪 `local/`，不提交 `.wrangler/`、密钥或真实资料。
+- 功能已在本地 `main` 提交为 `2fce72761122dbd13336e0a45f7d476249d763ba`，21 个路径仅包含 GLM 反馈筛查、脱敏队列、候选邮件确认、Issue 创建及相关迁移/测试/说明；保留原有未跟踪 `local/`，未提交 `.wrangler/`、密钥或真实资料。
 - 本次新鲜验证：项目原生完整测试 34 文件 / 236 项通过；`npm run build`（含类型检查）通过，已有 ExcelJS 大块提示保留。构建期间沙箱阻止默认 Wrangler 日志目录写入，未影响构建退出结果；云端命令改用工作区日志路径。只读核对测试 D1 无待应用迁移，`git diff --check` 和已知凭据格式扫描通过。
-- 发布目标仅 `origin/test`，由现有 `deploy-test.yml` 自动构建、应用测试 D1 迁移并部署隔离 `classdesk-test`。远端 `main` 不推送，避免 Workers Builds 触发正式发布。当前提交前状态：待 Git 提交、测试分支推送及 Actions/线上只读验收；后续回执以新的交付记录为准。
+- 已将功能提交推送到 `origin/test`，现有 `deploy-test.yml` 的运行 `37577115452` 成功：`https://github.com/heathfris/ClassDesk/actions/runs/37577115452`。CI 构建通过、测试 D1 无待迁移；线上版本 `classdesk-test@bd002b09-d375-4e55-8444-121e2fd05dae` 100%。未推送远端 `main`，其仍为 `de94ec0`，未触发正式发布。
+- 部署后官方 API 只读复核：D1/R2 保持隔离绑定，原十项 secrets 保留且无临时验收 secret；`FEEDBACK_AI_ENABLED=true`、模型 `glm-4.5-air`、目标 `heathfris/ClassDesk-feedback-test`。每小时 Cron `0 * * * *` 已由流水线重新同步，修改时间 05:36:37 UTC。
+- 线上入口 `https://test.classdesk.date` 与 `/api/health` 均 200，未登录反馈读取 401、无签名候选查看 403、临时验收 POST 404。没有新增反馈、模型调用、测试 Issue 或邮件；供用户自行提交并进行邮件确认验收。本次只读验证脚本已移除。此部署回执随后作为本地文档提交保留，不再次推送触发重复部署。
 
 ## 2026-10-07 候选邮件确认与 Issue 创建已验收，结果通知待重试（覆盖下方状态）
 
