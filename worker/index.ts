@@ -3,6 +3,7 @@ import { cleanupExpiredAssignments, handleAssignmentRoute } from "./assignments/
 import { handleStudentRoute } from "./students/routes";
 import { cleanupExpiredSubmissions, handleSubmissionRoute } from "./submissions/routes";
 import { handleAttendanceRoute } from "./attendance/routes";
+import { completeExpiredAttendance } from "./attendance/completion";
 import { handleLedgerRoute, materializeCompletionLedger } from "./ledger/routes";
 import { handleFeedbackRoute } from "./feedback/routes";
 import { handleFeedbackReviewRoute } from "./feedback/review";
@@ -60,6 +61,9 @@ export default {
     return handleFeedbackTasks(batch, env);
   },
   scheduled(_controller, env, ctx) {
+    ctx.waitUntil(completeExpiredAttendance(env.DB).catch((error) => {
+      console.error("attendance automatic completion failed", error);
+    }));
     ctx.waitUntil(processFeedbackQueue(env).catch(() => {
       console.error(JSON.stringify({ event: "feedback_processing_failed" }));
     }));

@@ -22,7 +22,8 @@ function database(
   } : null;
   const session = sessionExists ? {
     id: "attendance-session-1", attendance_date: "2026-09-18", period: "morning",
-    completed_at: null, completed_by: null, status: "open", mode: "manual",
+    completed_at: null as string | null, completed_by: null, status: "open", mode: "manual",
+    checkin_closes_at: null as string | null,
     ...sessionOverride,
   } : null;
   const db = {
@@ -40,6 +41,10 @@ function database(
           return Promise.resolve(null);
         },
         all() {
+          if (sql.includes("SELECT id, checkin_closes_at FROM attendance_sessions")) {
+            return Promise.resolve({ results: session?.mode === "geolocation" && session.status === "open"
+              && typeof session.checkin_closes_at === "string" && session.checkin_closes_at <= String(statement.args[0]) ? [session] : [] });
+          }
           if (sql.includes("FROM attendance_sessions")) return Promise.resolve({ results: session ? [session] : [] });
           if (sql.includes("FROM students")) return Promise.resolve({ results: sql.includes("accounts.is_active = 1") ? students.filter((student) => student.is_active === 1) : students });
           if (sql.includes("FROM attendance_records")) return Promise.resolve({ results: records });
@@ -53,6 +58,10 @@ function database(
     batch(batchStatements: Array<unknown>) {
       for (const value of batchStatements) {
         const statement = value as Statement;
+        if (statement.sql.includes("UPDATE attendance_sessions") && statement.sql.includes("completed_by = NULL") && session) {
+          session.status = "completed";
+          session.completed_at = statement.args[0] as string;
+        }
         if (statement.sql.includes("INSERT INTO attendance_records") && statement.sql.includes("'geolocation'")) {
           records[0] = {
             student_id: statement.args[1], status: "present", marked_at: statement.args[3],
@@ -78,6 +87,30 @@ const studentRows = [
 ];
 
 describe("attendance routes", () => {
+  it("archives an expired check-in before returning the manager view", async () => {
+    const fixture = database("owner", [], true, [], { mode: "geolocation", checkin_closes_at: "2026-10-08T00:30:00.000Z" });
+    const response = await handleAttendanceRoute(new Request("https://classdesk.test/api/attendance?date=2026-09-18&period=morning", {
+      headers: { Cookie: "classdesk_session=owner" },
+    }), { DB: fixture.db } as Env);
+    expect(response?.status).toBe(200);
+    expect((await response?.json() as { session: { status: string } }).session.status).toBe("completed");
+    expect(fixture.statements.some(({ args }) => args.includes("attendance.session.auto_complete"))).toBe(true);
+  });
+
+  it.each([false, true])("keeps completed sessions closed when saving corrections (changed=%s)", async (changed) => {
+    const { db, statements } = database("owner", studentRows, true, [{ student_id: "student-1", status: "present" }], {
+      status: "completed", completed_at: "2026-10-08T00:30:00.000Z", completed_by: "owner-account",
+    });
+    const response = await handleAttendanceRoute(new Request("https://classdesk.test/api/attendance/attendance-session-1", {
+      method: "PUT",
+      headers: { Origin: "https://classdesk.test", Cookie: "classdesk_session=owner", "Content-Type": "application/json" },
+      body: JSON.stringify({ completed: false, records: [{ studentId: "student-1", status: changed ? "leave" : "present" }] }),
+    }), { DB: db } as Env);
+    expect(response?.status).toBe(200);
+    expect(statements.some(({ sql }) => sql.includes("UPDATE attendance_sessions"))).toBe(false);
+    expect(statements.some(({ sql }) => sql.includes("UPDATE attendance_records"))).toBe(changed);
+  });
+
   it.each([null, "student"] as const)("protects attendance exports and template exemptions for role %s", async (role) => {
     const fixture = database(role);
     const headers = { Cookie: "classdesk_session=test", Origin: "https://classdesk.test", "Content-Type": "application/json" };

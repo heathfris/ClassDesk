@@ -1,6 +1,7 @@
 import { auditStatement } from "../auth/routes";
 import { getCurrentAccount, requireRole, type CurrentAccount } from "../auth/current-user";
 import { errorResponse, HttpError, readJsonObject, requireSameOrigin } from "../http";
+import { completeExpiredAttendance } from "./completion";
 import {
   CHECKIN_RADIUS_METERS,
   isAttendanceExcluded,
@@ -436,24 +437,20 @@ async function updateAttendance(db: D1Database, account: CurrentAccount, session
       metadata: { date: session.attendance_date, period: session.period },
     }));
   }
-  if (body.completed !== undefined) {
-    const completed = body.completed === true;
-    if ((completed && session.status === "completed") || (!completed && session.status === "open")) {
-      if (!statements.length) return Response.json({ ok: true });
-    } else {
-      statements.push(db.prepare(
-        `UPDATE attendance_sessions SET status = ?1, completed_at = ?2, completed_by = ?3, updated_at = ?2 WHERE id = ?4`,
-      ).bind(completed ? "completed" : "open", completed ? now : null, completed ? account.id : null, sessionId));
-      statements.push(auditStatement(db, {
+  if (body.completed === true && session.status !== "completed") {
+    statements.push(db.prepare(
+        `UPDATE attendance_sessions SET status = 'completed', completed_at = ?1, completed_by = ?2, updated_at = ?1
+         WHERE id = ?3 AND status = 'open'`,
+      ).bind(now, account.id, sessionId));
+    statements.push(auditStatement(db, {
         actorId: account.id,
         action: "attendance.session.complete",
         targetType: "attendance_session",
         targetId: sessionId,
         result: "success",
         before: { status: session.status },
-        after: { status: completed ? "completed" : "open" },
-      }));
-    }
+        after: { status: "completed" },
+      }, true));
   }
   if (statements.length) await db.batch(statements);
   return Response.json({ ok: true });
@@ -527,13 +524,18 @@ export async function handleAttendanceRoute(request: Request, env: Env): Promise
     if (request.method !== "GET") requireSameOrigin(request);
     if (isStudentCheckInTasks && request.method === "GET") {
       const account = await studentFor(env.DB, request);
+      await completeExpiredAttendance(env.DB);
       return await studentCheckInTasks(env.DB, account);
     }
     if (checkInMatch && request.method === "POST") {
       const account = await studentFor(env.DB, request);
+      await completeExpiredAttendance(env.DB);
       return await studentCheckIn(env.DB, account, checkInMatch[1], await readJsonObject(request));
     }
     const account = await managerFor(env.DB, request);
+    if (((isCollection || isExport) && request.method === "GET") || (match && request.method === "PUT")) {
+      await completeExpiredAttendance(env.DB);
+    }
     if (isExport && request.method === "POST") {
       await auditStatement(env.DB, { actorId: account.id, action: "attendance.export", targetType: "attendance", targetId: null, result: "success" }).run();
       return Response.json({ ok: true });

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import AttendanceMap, { type MapCenter } from "./AttendanceMap";
 import { buildDefaultAttendanceWorkbook, type AttendanceExportData } from "./attendanceExcel";
 
-const DEFAULT_CENTER = { latitude: "36.714280", longitude: "119.177591", label: "潍坊学院天一楼" };
+const DEFAULT_CENTER = { latitude: "36.713892", longitude: "119.177800", label: "潍坊学院天一楼教室签到点" };
 
 type AttendancePeriod = "morning" | "afternoon";
 type AttendanceStatus = "present" | "absent" | "leave";
@@ -106,7 +106,7 @@ function LocationCheckInForm({
       <label>开放时间<input aria-label="签到开放时间" type="datetime-local" value={opensAt} onChange={(event) => onOpensAtChange(event.target.value)} required /></label>
       <label>截止时间<input aria-label="签到截止时间" type="datetime-local" value={closesAt} onChange={(event) => onClosesAtChange(event.target.value)} required /></label>
     </div>
-    <p className="muted">允许的学生定位误差不超过 150 米；坐标仅用于签到校验，不会保存。</p>
+    <p className="muted">允许的学生定位误差不超过 150 米；坐标仅用于签到校验，不会保存。截止后自动完成并归档，记录可查询和导出。</p>
     <p className="muted">将已有手动场次切换为定位签到会把未人工修改的默认“到课”重置为“未签到”；已有人工点名修改的场次不能切换。</p>
     <div className="attendance-actions">
       <button className="secondary" type="button" disabled={saving} onClick={onCancel}>返回</button>
@@ -321,12 +321,13 @@ export default function Attendance() {
         <div>
           <p className="eyebrow">{date} · {period === "morning" ? "上午" : "下午"} · {session.mode === "geolocation" ? "定位签到" : "手动点名"}</p>
           <h2>{session.mode === "geolocation" ? "签到名单核对" : "今日点名"}</h2>
-          {session.mode === "geolocation" && <p className="muted">定位未成功的同学可在此人工核对。</p>}
+          {session.mode === "geolocation" && <p className="muted">截止后自动完成并归档。定位未成功的同学可在此人工核对，保存补改不会重新开放签到。</p>}
         </div>
         <div className="attendance-actions">
           <button className="secondary danger" type="button" disabled={saving} onClick={() => void deleteSession()}>删除本次考勤</button>
           {session.mode === "manual" && session.status === "open" && <button className="secondary" type="button" disabled={saving} onClick={() => setCreatingMode("geolocation")}>将本场切换为定位签到</button>}
-          <button className="secondary" type="button" disabled={saving} onClick={() => void save(false)}>保存点名</button><button className="primary" type="button" disabled={saving} onClick={() => void save(true)}>完成点名</button>
+          <button className="secondary" type="button" disabled={saving} onClick={() => void save(false)}>保存点名</button>
+          {session.status === "open" && <button className="primary" type="button" disabled={saving} onClick={() => void save(true)}>完成点名</button>}
         </div>
       </div>
       {session.mode === "geolocation" && <div className="attendance-session-details">
