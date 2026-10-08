@@ -74,6 +74,7 @@ describe("submission worker wiring", () => {
 
     await expect(cleanup).resolves.toBeUndefined();
     expect(statements.some((sql) => sql.includes("FROM submissions"))).toBe(true);
+    expect(statements.some((sql) => sql.includes("SELECT id, checkin_closes_at FROM attendance_sessions"))).toBe(true);
   });
 
   it("runs the opted-in feedback queue alongside existing scheduled work", async () => {

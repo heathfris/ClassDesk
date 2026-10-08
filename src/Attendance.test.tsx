@@ -27,6 +27,36 @@ function session(mode: "manual" | "geolocation" = "manual") {
 }
 
 describe("Attendance", () => {
+  it("allows saving corrections on an archived session without offering completion again", async () => {
+    const fetchMock = vi.fn(async () => Response.json({ session: { ...session("geolocation"), status: "completed" }, students: [] }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<Attendance />);
+    expect(await screen.findByText("已完成点名")).not.toBeNull();
+    expect(screen.queryByRole("button", { name: "完成点名" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "保存点名" }));
+    expect(await screen.findByText("考勤已保存")).not.toBeNull();
+    expect(screen.getByText("已完成点名")).not.toBeNull();
+  });
+
+  it("publishes new check-ins at the classroom default without manual map selection", async () => {
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === "POST") return Response.json({ error: "Stop after verifying request" }, { status: 400 });
+      return Response.json({ error: "该考勤场次尚未创建" }, { status: 404 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<Attendance />);
+    fireEvent.change(await screen.findByLabelText("日期"), { target: { value: "2026-10-09" } });
+    fireEvent.click(await screen.findByRole("button", { name: "配置定位签到" }));
+    expect(screen.getByLabelText("签到地点名称")).toHaveProperty("value", "潍坊学院天一楼教室签到点");
+    fireEvent.click(screen.getByRole("button", { name: "发布定位签到" }));
+    await waitFor(() => expect(fetchMock.mock.calls.some(([, init]) => init?.method === "POST")).toBe(true));
+    const request = fetchMock.mock.calls.find(([, init]) => init?.method === "POST");
+    expect(JSON.parse(String(request?.[1]?.body))).toMatchObject({
+      mode: "geolocation", centerLatitude: 36.713892, centerLongitude: 119.1778,
+      centerLabel: "潍坊学院天一楼教室签到点",
+    });
+  });
+
   it("deletes the current session only after confirmation and returns to creation", async () => {
     let deleted = false;
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
