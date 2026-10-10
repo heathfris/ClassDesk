@@ -1,6 +1,6 @@
 import { HttpError } from "../http";
 
-export const MAX_FILE_BYTES = 100 * 1024 * 1024;
+export const MAX_FILE_BYTES = 200 * 1024 * 1024;
 export const UPLOAD_URL_TTL_SECONDS = 900;
 
 export interface UploadInput {
@@ -32,6 +32,6 @@ export function uploadExpiresAt(now = new Date()): string {
   return new Date(now.getTime() + UPLOAD_URL_TTL_SECONDS * 1000).toISOString();
 }
 
-export function retentionEnd(dueAt: string): string {
-  return new Date(new Date(dueAt).getTime() + 48 * 60 * 60 * 1000).toISOString();
+export function retentionEnd(startAt: string): string {
+  return new Date(new Date(startAt).getTime() + 36 * 60 * 60 * 1000).toISOString();
 }

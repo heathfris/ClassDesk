@@ -44,7 +44,7 @@ describe("assignment route boundaries", () => {
     expect(JSON.stringify(json)).not.toContain("object_key");
   });
 
-  it("moves an overdue published task into the 48-hour recycle bin", async () => {
+  it("archives an overdue task with expiry 36 hours after entering the recycle bin", async () => {
     const statements: Array<{ sql: string; args: unknown[] }> = [];
     const db = {
       prepare(sql: string) {
@@ -66,7 +66,7 @@ describe("assignment route boundaries", () => {
 
     expect(statements).toContainEqual(expect.objectContaining({
       sql: expect.stringContaining("SET status = 'trashed'"),
-      args: ["2026-09-14T09:00:00.000Z", "2026-09-16T09:00:00.000Z", "assignment-1"],
+      args: ["2026-09-14T09:00:00.000Z", "2026-09-15T21:00:00.000Z", "assignment-1"],
     }));
   });
 
@@ -266,7 +266,7 @@ describe("assignment route boundaries", () => {
     )).toBe(true);
     expect(statements).toContainEqual(expect.objectContaining({
       sql: expect.stringContaining("UPDATE submissions SET expires_at"),
-      args: ["2026-09-22T08:00:00.000Z", "assignment-1"],
+      args: ["2026-09-21T20:00:00.000Z", "assignment-1"],
     }));
   });
 

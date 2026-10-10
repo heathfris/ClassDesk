@@ -3,7 +3,7 @@
 - 状态：已确认
 - 确认日期：2026-09-14
 - 业务基线：`docs/requirements.md`
-- 当前发布版本：`v0.3.1`，在 v0.3.0 基础上调整默认教室签到中心、增加截止归档并修复完成后保存；主线提交与两端运行回执见 `HANDOFF.md`。
+- 当前版本：`v0.3.2`，压缩包上限 200 MiB、回收站 36 小时与静态更新公告；实际发布阶段、主线提交与两端运行回执见 `HANDOFF.md`。
 
 ### v0.3.1 考勤截止归档
 
@@ -49,8 +49,8 @@ Cron Trigger ──→ Worker 清理到期任务文件、物化台账并批量�
 | 托管 | Workers Static Assets | Cloudflare 当前推荐的新建全栈应用方式，页面与 API 一次部署 |
 | API | 单个 Cloudflare Worker | 规模只有一个班级，不拆微服务 |
 | 数据库 | Cloudflare D1 | 适合账号、任务、考勤、日志等关系数据 |
-| 文件 | Cloudflare R2 Standard | 私有保存作业压缩包，免费出站流量；回收站仅保留 48 小时，不使用有最低存储周期的 Infrequent Access |
-| 定时任务 | 一个 Cron Trigger | 将截止任务移入回收站、清理满 48 小时的任务及关联文件，并清理过期上传尝试 |
+| 文件 | Cloudflare R2 Standard | 私有保存作业压缩包，免费出站流量；回收站仅保留 36 小时，不使用有最低存储周期的 Infrequent Access |
+| 定时任务 | 一个 Cron Trigger | 将截止任务移入回收站、清理自实际移入起满 36 小时的任务及关联文件，并清理过期上传尝试 |
 | 反馈处理 | D1 状态 + Cloudflare Queues | 持久化后入队，筛查/创建/通知分阶段；小时 Cron 批量补偿，不再限制每小时一条 |
 | 会话 | D1 会话表 + HttpOnly Cookie | 支持学号登录、30 天滚动登录和主动失效 |
 | 密码 | Worker Web Crypto PBKDF2 | 不保存明文密码；参数在实现前通过安全测试固定 |
@@ -67,7 +67,7 @@ Cloudflare 当前建议新项目使用 Workers Static Assets。静态页面可�
 
 ```text
 学生选择压缩包
-  → 浏览器先检查扩展名和 100 MiB
+  → 浏览器先检查扩展名和 200 MiB
   → Worker 验证登录、任务、应交资格和截止时间
   → Worker 创建一次上传尝试并返回短时效、单对象 PUT 地址
   → 浏览器直接上传 R2
@@ -80,6 +80,8 @@ Cloudflare 当前建议新项目使用 Workers Static Assets。静态页面可�
 - 浏览器上报的大小和文件名不能作为最终可信依据。
 - 上传地址只能写入一个随机对象键，短时间后失效。
 - R2 只允许正式网页来源通过 CORS 使用上传地址。当前允许来源为正式入口 `https://classdesk.date` 与回退入口 `https://classdesk.heathfris-lab.workers.dev`，新增正式域名时必须同步更新。
+- 文件实际清理以任务的 `recycle_until` 为准，即实际移入回收站后 36 小时；上传时记录的 `expires_at` 不得使文件早于回收站到期被删除。小时 Cron 删除成功后记录 `object_deleted_at`，失败延后一小时重试。
+- 200 MiB 数据库约束由新增 `0016_submission_upload_limit.sql` 放宽；迁移保留所有既有字段、保留时间、索引和资格校验触发器，不重跑旧迁移。2026-10-10 正式与 TEST 均已应用该迁移；实际代码部署阶段见 `HANDOFF.md`，已有回收站到期时间保持原值。
 - 新文件确认失败时，旧提交保持不变。
 - 数据库已切换但旧对象删除失败时记录清理任务，不让学生变回“未提交”。
 - `v0.1.1` 将 R2 清理做成独立、可重试路径：仅在 R2 删除成功后写入 `object_deleted_at`；失败时在 D1 保留尝试次数、错误与下次重试时间。到期任务清理与提交对象清理分别执行，互不阻塞。
@@ -146,13 +148,15 @@ Cloudflare 当前建议新项目使用 Workers Static Assets。静态页面可�
 - Workers Static Assets：静态资源请求免费且不限量。
 - D1 Free：每天 5,000,000 行读取、100,000 行写入，账户总存储 5 GB。自 2026-09-01 起，超出每日 D1 读取或写入额度后查询会失败，额度于 UTC 午夜重置。
 - R2 Standard Free：每月 10 GB-month、1,000,000 次 Class A、10,000,000 次 Class B，互联网出站免费。
-- Free 账号经 Worker 的请求体上限为 100 MB，因此 100 MiB 作业不穿过 Worker，使用 R2 直传。
+- Free 账号经 Worker 的请求体上限为 100 MB，因此 200 MiB 作业不穿过 Worker，使用 R2 直传。
 - 定位签到复用上述 Worker + D1；每次学生主动签到才发一个写请求，不轮询。管理员地图配置页按需加载高德 JS API；每次显式地点搜索产生一次同域 Worker 代理请求，地图瓦片不经 Worker。浏览器页面打开时至多读取当前签到任务。
 - 官方限制：[Workers Free](https://developers.cloudflare.com/workers/platform/limits/)；[D1 定价与额度](https://developers.cloudflare.com/d1/platform/pricing/)；[D1 免费额度执行说明](https://developers.cloudflare.com/changelog/post/2026-09-01-d1-free-tier-limit-enforcement/)。
 
-以 36 人、单任务约 200 MB、任务在截止后仅于回收站保留 48 小时的规模估算，正常使用远低于这些免费额度；仍需在 Cloudflare 后台设置用量提醒并观察首周真实数据。
+上传上限不代表实际占用；R2 标准存储按账期内每日存储峰值计算 GB-month。估算时须计入截止前保存时间、回收站的 36 小时和同时留存的任务数量，不能只凭人数和单文件上限保证免费。
 
 ## 9. 当前状态与剩余阶段
+
+`v0.3.2` 的更新公告随前端静态资源发布，内容在 `src/ReleaseNotes.tsx` 中维护；以版本号标识最新公告。已读记录使用当前浏览器的 `classdesk:release-notes:{accountId}`，不写 D1、不新增接口或轮询；存储不可用时仍允许查看，当前页面清除蓝点。入口仅登录后显示，弹窗使用原生 dialog。
 
 `origin/main@836a29a`（`v0.1.2`）已包含账号和角色授权、任务/回收站、提交与浏览器 ZIP 导出、学生管理、R2 可重试清理、“今日考勤”场次与点名、`测试`任务类型，以及密码策略、登录限速、文件名安全、会话续期和考勤 upsert 修复。`0009_assignment_test_kind.sql` 已于 2026-09-18 应用到远端 D1 并只读复核通过；生产部署仍需单独授权与验收。
 
@@ -163,7 +167,7 @@ Cloudflare 当前建议新项目使用 Workers Static Assets。静态页面可�
 1. 每周考勤 Excel；完成率 Excel 已实现，但列顺序按 `attendance_order` 排列，与模板原始列序不同。
 2. 正式跨日期请假记录与每周考勤 Excel。
 3. 审计日志查看/导出界面。
-4. 按需求文档完成真实浏览器验收，包括 48 小时自动清理的持续验证。
+4. 按需求文档完成真实浏览器验收，包括回收站 36 小时自动清理的持续验证。
 5. 生产预览地址暴露面已于 2026-09-20 通过 `wrangler.jsonc` 的 `"preview_urls": false` 处置；测试环境使用独立的 `classdesk-test` Worker、D1、R2 和 `test.classdesk.date`，不与生产共享。
 
 本节不构成 V1 全量完成声明；生产部署与真实数据验收仍需单独授权和核验。测试地址仅用于合成数据环境验收，不得导入真实学生资料。

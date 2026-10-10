@@ -30,9 +30,9 @@ input:focus { border-color: #2f5e8e; box-shadow: 0 0 0 3px #2f5e8e20; }
 .workspace-shell { min-height: 100vh; display: grid; grid-template-columns: 260px minmax(0, 1fr); background: #eef2f5; }
 .workspace-sidebar { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; padding: 34px 22px 24px; color: #dbe4ec; background: #16243a; }
 .sidebar-brand { padding: 0 12px 30px; border-bottom: 1px solid #ffffff18; }
-.sidebar-brand strong, .sidebar-brand span { display: block; }
+.sidebar-brand strong, .sidebar-brand > span { display: block; }
 .sidebar-brand strong { color: #fff; font-size: 24px; letter-spacing: -.04em; }
-.sidebar-brand span { margin-top: 8px; color: #8092a8; font-size: 9px; font-weight: 700; letter-spacing: .18em; }
+.sidebar-brand > span { margin-top: 8px; color: #8092a8; font-size: 9px; font-weight: 700; letter-spacing: .18em; }
 .workspace-sidebar nav { flex: 1; padding-top: 28px; }
 .workspace-sidebar nav > p { margin: 0 12px 12px; color: #71849b; font-size: 10px; font-weight: 700; letter-spacing: .14em; }
 .workspace-sidebar nav button, .nav-pending { width: 100%; min-height: 44px; display: flex; align-items: center; justify-content: space-between; border: 0; border-radius: 7px; padding: 0 12px; color: #aebccc; background: transparent; font-size: 14px; text-align: left; }
@@ -310,7 +310,26 @@ button:focus-visible, a:focus-visible { outline-color: var(--blue); }
 .workspace-sidebar { padding: 30px 16px 22px; color: var(--ink); background: #fbfbfd; border-right: 1px solid var(--line); }
 .sidebar-brand { padding: 0 14px 28px; border-color: var(--line); }
 .sidebar-brand strong { color: var(--ink); font-size: 22px; font-weight: 650; }
-.sidebar-brand span, .workspace-sidebar nav > p { color: #8e8e93; }
+.sidebar-brand-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.release-button { position: relative; flex: none; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 10px; color: var(--muted); background: transparent; cursor: pointer; }
+.release-button:hover { color: var(--blue); background: #eaf3ff; }
+.release-button:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
+.release-unread { position: absolute; top: 4px; right: 3px; width: 6px; height: 6px; border-radius: 50%; background: var(--blue); box-shadow: 0 0 0 2px #fbfbfd; }
+.release-backdrop { outline: none; }
+.release-panel { width: min(480px, 100%); max-height: calc(100dvh - 48px); padding: 30px; overflow-y: auto; }
+.release-panel > h2 { margin: 0; font-size: 24px; font-weight: 650; }
+.release-intro { margin: 8px 0 24px; color: var(--muted); font-size: 12px; }
+.release-entry + .release-entry { margin-top: 24px; padding-top: 24px; border-top: 1px solid var(--line); }
+.release-entry header { display: flex; align-items: center; gap: 12px; }
+.release-version { padding: 4px 8px; border-radius: 6px; color: var(--muted); background: var(--canvas); font-size: 11px; font-weight: 600; }
+.release-version.latest { color: var(--blue); background: #eaf3ff; }
+.release-entry time { color: var(--muted); font-size: 11px; }
+.release-entry h3 { margin: 14px 0 10px; color: var(--ink); font-size: 15px; font-weight: 600; }
+.release-entry ul { margin: 0; padding-left: 18px; color: var(--muted); font-size: 13px; line-height: 1.85; }
+.release-entry li + li { margin-top: 6px; }
+.release-entry li::marker { color: #c7c7cc; }
+.release-note { margin: 14px 0 0; padding: 10px 12px; border-radius: 8px; color: var(--muted); background: var(--canvas); font-size: 11px; line-height: 1.75; }
+.sidebar-brand > span, .workspace-sidebar nav > p { color: #8e8e93; }
 .workspace-sidebar nav button, .nav-pending { color: var(--muted); border-radius: 10px; min-height: 46px; margin-bottom: 4px; }
 .workspace-sidebar nav button::before, .nav-pending::before { background: #c7c7cc; }
 .workspace-sidebar nav button:hover { color: var(--ink); background: #f2f2f7; }
@@ -387,7 +406,7 @@ button:focus-visible, a:focus-visible { outline-color: var(--blue); }
 @media (min-width: 1300px) { .assignment-manager { grid-template-columns: minmax(360px, .85fr) minmax(440px, 1.15fr); align-items: start; } }
 @media (max-width: 720px) { .student-form { grid-template-columns: 1fr; } }
 @media (max-width: 1000px) { .workspace-shell { grid-template-columns: 190px minmax(0, 1fr); } .workspace-content { padding: 0 22px; } .form-row, .ledger-settings { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 720px) { .workspace-shell { display: block; } .workspace-sidebar { position: static; height: auto; padding: 18px; border: 0; border-bottom: 1px solid var(--line); } .sidebar-brand { padding: 0 0 12px; } .sidebar-brand span, .workspace-sidebar nav > p, .nav-pending { display: none; } .workspace-sidebar nav { padding: 12px 0; display: flex; overflow-x: auto; gap: 6px; } .workspace-sidebar nav button { width: auto; flex: none; padding: 0 14px; margin: 0; } .workspace-sidebar nav button::before { display: none; } .sidebar-account { padding-top: 12px; } .workspace-content { padding: 0 16px; } .workspace-topbar { padding: 22px 0; } .workspace-topbar h1 { font-size: 25px; } .form-row, .attendance-checkin-fields, .ledger-settings, .attendance-session-details, .student-management { grid-template-columns: 1fr; } .attendance-heading { gap: 16px; } .assignment-form-card, .assignment-list, .student-form-card, .student-list { padding: 20px; } .login-panel { padding: 28px; } .attendance-export-fields label { flex: 1; min-width: 130px; } .attendance-map-caption { flex-wrap: wrap; } }
+@media (max-width: 720px) { .workspace-shell { display: block; } .workspace-sidebar { position: static; height: auto; padding: 18px; border: 0; border-bottom: 1px solid var(--line); } .sidebar-brand { padding: 0 0 12px; } .sidebar-brand > span, .workspace-sidebar nav > p, .nav-pending { display: none; } .workspace-sidebar nav { padding: 12px 0; display: flex; overflow-x: auto; gap: 6px; } .workspace-sidebar nav button { width: auto; flex: none; padding: 0 14px; margin: 0; } .workspace-sidebar nav button::before { display: none; } .sidebar-account { padding-top: 12px; } .workspace-content { padding: 0 16px; } .workspace-topbar { padding: 22px 0; } .workspace-topbar h1 { font-size: 25px; } .form-row, .attendance-checkin-fields, .ledger-settings, .attendance-session-details, .student-management { grid-template-columns: 1fr; } .attendance-heading { gap: 16px; } .assignment-form-card, .assignment-list, .student-form-card, .student-list { padding: 20px; } .login-panel { padding: 28px; } .attendance-export-fields label { flex: 1; min-width: 130px; } .attendance-map-caption { flex-wrap: wrap; } }
 
 /* Student attendance and group leader overview. */
 .student-attendance { padding-top: 24px; }

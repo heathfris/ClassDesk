@@ -1,0 +1,48 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import ReleaseNotes from "./ReleaseNotes";
+import { version } from "../package.json";
+
+beforeEach(() => {
+  Object.defineProperty(HTMLDialogElement.prototype, "showModal", { configurable: true, value() { this.setAttribute("open", ""); } });
+  Object.defineProperty(HTMLDialogElement.prototype, "close", { configurable: true, value() { this.removeAttribute("open"); } });
+});
+afterEach(() => { cleanup(); localStorage.clear(); vi.restoreAllMocks(); });
+
+it("shows a new release as unread without sharing the read state between accounts", () => {
+  localStorage.setItem("classdesk:release-notes:student-a", "0.3.1");
+  const view = render(<ReleaseNotes accountId="student-a" />);
+  expect(screen.getByRole("status", { name: "有未读更新公告" })).not.toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "更新公告" }));
+  expect(localStorage.getItem("classdesk:release-notes:student-a")).toBe(version);
+  view.unmount();
+  render(<ReleaseNotes accountId="student-b" />);
+  expect(screen.getByRole("status", { name: "有未读更新公告" })).not.toBeNull();
+});
+
+it("closes with Escape and the backdrop and restores page scrolling", () => {
+  render(<ReleaseNotes accountId="student" />);
+  const button = screen.getByRole("button", { name: "更新公告" });
+  button.focus();
+  fireEvent.click(button);
+  expect(document.body.style.overflow).toBe("hidden");
+  fireEvent(screen.getByRole("dialog"), new Event("cancel", { bubbles: false, cancelable: true }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(document.body.style.overflow).toBe("");
+  expect(document.activeElement).toBe(button);
+  fireEvent.click(button);
+  fireEvent.click(screen.getByRole("dialog"));
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+it("can read and dismiss announcements when browser storage is blocked", () => {
+  vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw new Error("blocked"); });
+  vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("blocked"); });
+  render(<ReleaseNotes accountId="student" />);
+  fireEvent.click(screen.getByRole("button", { name: "更新公告" }));
+  expect(screen.getByRole("dialog", { name: "更新公告" })).not.toBeNull();
+  expect(screen.queryByRole("status", { name: "有未读更新公告" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "关闭更新公告" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+});

@@ -112,11 +112,31 @@ function mockApi(initialAccount: TestAccount | null, logoutFails = false, assign
 
 afterEach(() => {
   cleanup();
+  localStorage.clear();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
 describe("ClassDesk role-aware shell", () => {
+  it("opens release notes from the brand and remembers that this account has read them", async () => {
+    Object.defineProperty(HTMLDialogElement.prototype, "showModal", { configurable: true, value() { this.setAttribute("open", ""); } });
+    Object.defineProperty(HTMLDialogElement.prototype, "close", { configurable: true, value() { this.removeAttribute("open"); } });
+    mockApi({ id: "teacher-notes", role: "teacher", identifier: "teacher@test", displayName: "老师" });
+    const view = render(<App />);
+    const button = await screen.findByRole("button", { name: "更新公告" });
+    expect(screen.getByRole("status", { name: "有未读更新公告" })).not.toBeNull();
+    fireEvent.click(button);
+    expect(await screen.findByRole("dialog", { name: "更新公告" })).not.toBeNull();
+    expect(screen.getByText(/200 MiB/)).not.toBeNull();
+    expect(screen.getByText(/36 小时/)).not.toBeNull();
+    expect(screen.queryByRole("status", { name: "有未读更新公告" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "关闭更新公告" }));
+    view.unmount();
+    render(<App />);
+    await screen.findByRole("button", { name: "更新公告" });
+    expect(screen.queryByRole("status", { name: "有未读更新公告" })).toBeNull();
+  });
+
   it("shows an accessible login form when signed out", async () => {
     mockApi(null);
     render(<App />);

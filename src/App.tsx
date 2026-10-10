@@ -10,6 +10,7 @@ import StudentManagement from "./StudentManagement";
 import StudentAttendance from "./StudentAttendance";
 import SubmissionStatus from "./SubmissionStatus";
 import FeedbackDialog from "./FeedbackDialog";
+import ReleaseNotes from "./ReleaseNotes";
 import { useFeedback } from "./useFeedback";
 import { useStudentWorkspace } from "./useStudentWorkspace";
 import { StatusRing, TaskDot } from "./SidebarIndicators";
@@ -156,7 +157,7 @@ function Dashboard({ account, onLogout, logoutError }: { account: Account; onLog
   return (
     <main className="workspace-shell">
       <aside className="workspace-sidebar">
-        <div className="sidebar-brand"><strong>ClassDesk</strong><span>CLASS WORKSPACE</span></div>
+        <div className="sidebar-brand"><div className="sidebar-brand-row"><strong>ClassDesk</strong><ReleaseNotes key={account.id} accountId={account.id} /></div><span>CLASS WORKSPACE</span></div>
         <nav aria-label="工作台导航">
           <p>工作区</p>
           {items.map((item) => item.enabled ? (

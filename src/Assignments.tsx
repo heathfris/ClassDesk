@@ -89,8 +89,8 @@ function StudentTaskCard({ task, onComplete, canUpload = true }: { task: Assignm
       setError("仅支持 .zip、.rar、.7z 压缩包");
       return;
     }
-    if (file.size < 1 || file.size > 104857600) {
-      setError("压缩包大小必须在 1 B 到 100 MiB 之间");
+    if (file.size < 1 || file.size > 209715200) {
+      setError("压缩包大小必须在 1 B 到 200 MiB 之间");
       return;
     }
     setUploading(true);
@@ -127,7 +127,7 @@ function StudentTaskCard({ task, onComplete, canUpload = true }: { task: Assignm
         {task.submission ? <>
           <span className="archive-mark" aria-hidden="true">↥</span>
           <div><strong title={task.submission.originalFilename}>{task.submission.originalFilename}</strong><span>{formatSize(task.submission.fileSize)} · {new Date(task.submission.submittedAt).toLocaleString("zh-CN", { hour12: false })}</span></div>
-        </> : <p>{canUpload ? "支持 ZIP、RAR、7Z · 不超过 100 MiB" : "截止前未提交文件"}</p>}
+        </> : <p>{canUpload ? "支持 ZIP、RAR、7Z · 不超过 200 MiB" : "截止前未提交文件"}</p>}
       </div>
       {canUpload && <label className={`upload-button${uploading ? " disabled" : ""}`}>
         {uploading ? "正在上传…" : task.submission ? "重新提交" : "选择压缩包"}

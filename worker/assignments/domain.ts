@@ -1,4 +1,5 @@
 import { HttpError } from "../http";
+import { retentionEnd } from "../submissions/domain";
 
 export type AssignmentKind = "练习" | "作业" | "测试";
 
@@ -49,7 +50,7 @@ export function readAssignmentInput(body: Record<string, unknown>): AssignmentIn
 }
 
 export function recycleUntil(_dueAt: string, trashedAt: string): string {
-  return new Date(new Date(trashedAt).getTime() + 48 * 60 * 60 * 1000).toISOString();
+  return retentionEnd(trashedAt);
 }
 
 export function assignmentBucket(

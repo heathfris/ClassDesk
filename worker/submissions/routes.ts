@@ -393,9 +393,11 @@ async function markObjectDeleted(
 export async function cleanupExpiredSubmissions(env: Env, now = new Date()): Promise<void> {
   const timestamp = now.toISOString();
   const expiredCurrent = await env.DB.prepare(
-    `SELECT * FROM submissions
-     WHERE deleted_at IS NULL AND expires_at <= ?1
-     ORDER BY expires_at LIMIT 100`,
+    `SELECT submissions.* FROM submissions
+     JOIN assignments ON assignments.id = submissions.assignment_id
+     WHERE submissions.deleted_at IS NULL AND assignments.status = 'trashed'
+       AND assignments.recycle_until <= ?1
+     ORDER BY assignments.recycle_until LIMIT 100`,
   ).bind(timestamp).all<SubmissionRow>();
   const pendingObjects = await env.DB.prepare(
     `SELECT * FROM submissions
@@ -415,7 +417,11 @@ export async function cleanupExpiredSubmissions(env: Env, now = new Date()): Pro
   for (const row of expiredCurrent.results) {
     const claim = await env.DB.prepare(
       `UPDATE submissions SET deleted_at = ?1
-       WHERE id = ?2 AND expires_at <= ?3 AND deleted_at IS NULL`,
+       WHERE id = ?2 AND deleted_at IS NULL AND EXISTS (
+         SELECT 1 FROM assignments
+         WHERE assignments.id = submissions.assignment_id
+           AND assignments.status = 'trashed' AND assignments.recycle_until <= ?3
+       )`,
     ).bind(timestamp, row.id, timestamp).run();
     if (changed(claim)) {
       row.deleted_at = timestamp;
