@@ -12,6 +12,7 @@ import retryMigration from "../../migrations/0007_submission_cleanup_retry.sql?r
 
 describe("submission domain rules", () => {
   it("accepts mixed-case archive names and valid sizes", () => {
+    expect(MAX_FILE_BYTES).toBe(200 * 1024 * 1024);
     expect(readUploadInput({ originalFilename: "作品.ZiP", fileSize: MAX_FILE_BYTES }))
       .toEqual({ originalFilename: "作品.ZiP", fileSize: MAX_FILE_BYTES });
   });
@@ -35,8 +36,8 @@ describe("submission domain rules", () => {
       .toBe("2026-09-14T08:15:00.000Z");
   });
 
-  it("retains files for exactly 48 hours after the deadline", () => {
-    expect(retentionEnd("2026-09-14T08:00:00.000Z")).toBe("2026-09-16T08:00:00.000Z");
+  it("retains files for 36 hours from the supplied retention start", () => {
+    expect(retentionEnd("2026-09-14T08:00:00.000Z")).toBe("2026-09-15T20:00:00.000Z");
   });
 
   it("defines durable cleanup state and database eligibility guards without multipart state", () => {

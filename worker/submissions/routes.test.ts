@@ -47,6 +47,7 @@ interface State {
   studentId: string | null;
   assignmentStatus: "draft" | "published" | "trashed";
   dueAt: string;
+  recycleUntil: string | null;
   expected: boolean;
   ticket: Ticket | null;
   submission: Submission | null;
@@ -98,8 +99,11 @@ class Statement {
     const state = this.db.state;
     const now = this.args[0] as string;
     let results: unknown[];
-    if (this.sql.includes("deleted_at IS NULL") && this.sql.includes("expires_at <=")) {
-      results = state.submission && !state.submission.deleted_at && state.submission.expires_at <= now
+    if (this.sql.includes("deleted_at IS NULL") && (this.sql.includes("expires_at <=") || this.sql.includes("assignments.recycle_until <="))) {
+      const expired = this.sql.includes("assignments.recycle_until <=")
+        ? state.assignmentStatus === "trashed" && state.recycleUntil !== null && state.recycleUntil <= now
+        : state.submission && state.submission.expires_at <= now;
+      results = state.submission && !state.submission.deleted_at && expired
         ? [state.submission]
         : [];
     } else if (this.sql.includes("deleted_at IS NOT NULL") && this.sql.includes("object_deleted_at IS NULL")) {
@@ -194,7 +198,10 @@ class FakeDatabase {
     }
     if (sql.startsWith("UPDATE submissions SET deleted_at")) {
       const row = state.submission;
-      if (!row || row.id !== args[1] || row.deleted_at || row.expires_at > (args[2] as string)) return 0;
+      const expired = sql.includes("assignments.recycle_until <=")
+        ? state.assignmentStatus === "trashed" && state.recycleUntil !== null && state.recycleUntil <= (args[2] as string)
+        : row && row.expires_at <= (args[2] as string);
+      if (!row || row.id !== args[1] || row.deleted_at || !expired) return 0;
       row.deleted_at = args[0] as string;
       return 1;
     }
@@ -259,6 +266,7 @@ function initialState(overrides: Partial<State> = {}): State {
     studentId: "student-1",
     assignmentStatus: "published",
     dueAt: "2099-09-14T08:00:00.000Z",
+    recycleUntil: null,
     expected: true,
     ticket: null,
     submission: null,
@@ -362,6 +370,26 @@ describe("direct R2 upload signing", () => {
 });
 
 describe("upload ticket routes", () => {
+  it("uses the task's 36-hour recycle period instead of the earlier file expiry", async () => {
+    const state = initialState({ ticket: ticket() });
+    const bucket = new FakeBucket();
+    bucket.headObject = { key: ticket().object_key, size: 3, etag: "new-etag" };
+    const env = envFor(state, bucket);
+    const response = await handleSubmissionRoute(request(
+      "/api/submission-uploads/upload-1/complete", "POST",
+    ), env);
+
+    expect(response?.status).toBe(200);
+    expect(state.submission?.expires_at).toBe("2099-09-15T20:00:00.000Z");
+    state.assignmentStatus = "trashed";
+    state.recycleUntil = "2099-09-15T21:00:00.000Z";
+    await cleanupExpiredSubmissions(env, new Date("2099-09-15T20:00:00.000Z"));
+    expect(bucket.deleted).toEqual([]);
+    await cleanupExpiredSubmissions(env, new Date("2099-09-15T21:00:00.000Z"));
+    expect(bucket.deleted).toEqual([ticket().object_key]);
+    expect(state.submission?.object_deleted_at).toBe("2099-09-15T21:00:00.000Z");
+  });
+
   it("streams a current submission only to an administrator", async () => {
     const row = submission({ original_filename: "作品.7z", file_extension: "7z", file_size: 3 });
     const state = initialState({ role: "teacher", submission: row });
@@ -543,7 +571,7 @@ describe("durable hourly cleanup", () => {
 
   it("atomically claims an expired current row so overlapping schedulers delete it once", async () => {
     const row = submission({ expires_at: "2026-09-14T01:00:00.000Z" });
-    const state = initialState({ submission: row });
+    const state = initialState({ submission: row, assignmentStatus: "trashed", recycleUntil: "2026-09-14T01:00:00.000Z" });
     const bucket = new FakeBucket();
     const env = envFor(state, bucket);
     const now = new Date("2026-09-14T02:00:00.000Z");

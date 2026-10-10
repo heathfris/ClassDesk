@@ -66,15 +66,22 @@ describe("assignment domain rules", () => {
     );
   });
 
-  it("keeps a recycled task for exactly 48 hours from when it entered the bin", () => {
+  it("keeps a recycled task for 36 hours from entering the bin even when archiving is delayed", () => {
     expect(recycleUntil(
       "2026-09-10T08:00:00.000Z",
       "2026-09-14T08:00:00.000Z",
-    )).toBe("2026-09-16T08:00:00.000Z");
+    )).toBe("2026-09-15T20:00:00.000Z");
     expect(recycleUntil(
       "2026-09-14T08:00:00.000Z",
       "2026-09-14T09:00:00.000Z",
-    )).toBe("2026-09-16T09:00:00.000Z");
+    )).toBe("2026-09-15T21:00:00.000Z");
+  });
+
+  it("keeps an early manually trashed task for 36 hours from entering the bin", () => {
+    expect(recycleUntil(
+      "2026-09-15T08:00:00.000Z",
+      "2026-09-14T08:00:00.000Z",
+    )).toBe("2026-09-15T20:00:00.000Z");
   });
 
   it("separates pending, recent, and expired tasks at exact boundaries", () => {

@@ -294,4 +294,30 @@ describe("assignment screens", () => {
     expect((await screen.findByRole("alert")).textContent).toContain("仅支持");
     expect(fetch).toHaveBeenCalledTimes(1);
   });
+
+  it("accepts a 200 MiB archive before requesting an upload ticket", async () => {
+    const calls = mockApi("published");
+    render(<Assignments role="student" />);
+    const input = await screen.findByLabelText("选择压缩包");
+    const file = new File(["zip"], "作品.zip");
+    Object.defineProperty(file, "size", { value: 200 * 1024 * 1024 });
+    fireEvent.change(input, { target: { files: [file] } });
+
+    await waitFor(() => expect(calls).toContainEqual(expect.objectContaining({
+      url: "/api/assignments/assignment-local/submission-uploads",
+      body: { originalFilename: "作品.zip", fileSize: 209715200 },
+    })));
+  });
+
+  it("rejects an archive one byte above 200 MiB without requesting a ticket", async () => {
+    mockApi("published");
+    render(<Assignments role="student" />);
+    const input = await screen.findByLabelText("选择压缩包");
+    const file = new File(["zip"], "作品.zip");
+    Object.defineProperty(file, "size", { value: 200 * 1024 * 1024 + 1 });
+    fireEvent.change(input, { target: { files: [file] } });
+
+    expect((await screen.findByRole("alert")).textContent).toContain("200 MiB");
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
 });
