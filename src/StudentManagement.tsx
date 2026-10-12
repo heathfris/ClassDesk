@@ -49,7 +49,7 @@ function formFor(student: Student): StudentForm {
   return form;
 }
 
-export default function StudentManagement() {
+export default function StudentManagement({ readOnly = false }: { readOnly?: boolean }) {
   const [students, setStudents] = useState<Student[]>([]);
   const [form, setForm] = useState<StudentForm>(emptyForm);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -104,7 +104,7 @@ export default function StudentManagement() {
   }
 
   return <div className="student-management">
-    <section className="student-form-card">
+    {!readOnly && <section className="student-form-card">
       <p className="section-index">{editingId ? "EDIT STUDENT" : "NEW STUDENT"}</p>
       <h2>{editingId ? "编辑学生" : "学生管理"}</h2>
       <form className="student-form" onSubmit={save}>
@@ -138,7 +138,7 @@ export default function StudentManagement() {
           <button className="primary">保存学生</button>
         </div>
       </form>
-    </section>
+    </section>}
     <section className="student-list">
       <div className="list-heading"><div><p className="section-index">CLASS ROSTER</p><h2>学生名单</h2></div><span>{visible.length} 人</span></div>
       <div className="student-filters">
@@ -148,7 +148,7 @@ export default function StudentManagement() {
       </div>
       <table><thead><tr><th>姓名</th><th>学号</th><th>组别</th><th>应交</th><th>原因</th><th>台账</th><th>账号</th><th>操作</th></tr></thead><tbody>{visible.map((student) => <tr key={student.id}>
         <td>{student.name}{student.isGroupLeader && <small> 组长</small>}</td><td>{student.studentNumber}</td><td>{student.groupNumber}组</td><td>{student.defaultAssignmentExpected ? "应交" : "不应交"}</td><td>{student.nonSubmissionReason ? reasonLabels[student.nonSubmissionReason] : "—"}</td><td>{student.inCompletionLedger ? (student.ledgerBlankFrom ? `空值自 ${student.ledgerBlankFrom}` : "在表") : "—"}</td><td>{student.isActive ? "启用" : "停用"}</td>
-        <td className="student-actions"><button type="button" onClick={() => { setEditingId(student.id); setForm(formFor(student)); }}>编辑</button><button type="button" onClick={() => void action(student, "reset-password")}>重置密码</button><button type="button" onClick={() => void action(student, student.isActive ? "disable" : "enable")}>{student.isActive ? "停用" : "启用"}</button></td>
+        <td className="student-actions">{readOnly ? "只读" : <><button type="button" onClick={() => { setEditingId(student.id); setForm(formFor(student)); }}>编辑</button><button type="button" onClick={() => void action(student, "reset-password")}>重置密码</button><button type="button" onClick={() => void action(student, student.isActive ? "disable" : "enable")}>{student.isActive ? "停用" : "启用"}</button></>}</td>
       </tr>)}</tbody></table>
     </section>
   </div>;

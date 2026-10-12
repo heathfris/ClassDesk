@@ -27,6 +27,24 @@ function session(mode: "manual" | "geolocation" = "manual") {
 }
 
 describe("Attendance", () => {
+  it("previews actual attendance status without editing or exporting", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ session: session("geolocation"), students: [{
+      id: "preview-student", name: "张**", studentNumber: "2099******", attendanceOrder: 1,
+      groupNumber: 1, status: null, excluded: false,
+    }] })));
+    render(<Attendance readOnly />);
+    expect(await screen.findByText("张**")).not.toBeNull();
+    expect(screen.getByText("未记录")).not.toBeNull();
+    expect(screen.getByLabelText("日期")).not.toBeNull();
+    for (const label of ["删除本次考勤", "保存点名", "完成点名", "导出 Excel"]) expect(screen.queryByRole("button", { name: label })).toBeNull();
+    expect(screen.queryByLabelText("张**考勤状态")).toBeNull();
+  });
+  it("does not offer creation when a previewed attendance session is absent", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ error: "该考勤场次尚未创建" }, { status: 404 })));
+    render(<Attendance readOnly />);
+    expect(await screen.findByText("请选择已有考勤场次的日期和时段。")).not.toBeNull();
+    for (const label of ["创建手动点名", "配置定位签到"]) expect(screen.queryByRole("button", { name: label })).toBeNull();
+  });
   it("allows saving corrections on an archived session without offering completion again", async () => {
     const fetchMock = vi.fn(async () => Response.json({ session: { ...session("geolocation"), status: "completed" }, students: [] }));
     vi.stubGlobal("fetch", fetchMock);

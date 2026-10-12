@@ -23,6 +23,15 @@ function database(lastSeenAt: string) {
 }
 
 describe("current account session renewal", () => {
+  it("shares authentication within one request and rechecks the next request", async () => {
+    const { db, updates } = database(new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString());
+    const request = new Request("https://classdesk.test", { headers: { Cookie: "classdesk_session=test-token" } });
+    const [first, second] = await Promise.all([getCurrentAccount(db, request), getCurrentAccount(db, request)]);
+    expect(first).toBe(second);
+    expect(updates).toHaveLength(1);
+    await getCurrentAccount(db, new Request(request));
+    expect(updates).toHaveLength(2);
+  });
   it("does not write on every request when the session was recently seen", async () => {
     const { db, updates } = database(new Date(Date.now() - 5 * 60 * 1000).toISOString());
     await getCurrentAccount(db, new Request("https://classdesk.test", {

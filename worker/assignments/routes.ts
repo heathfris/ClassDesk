@@ -705,7 +705,7 @@ export async function handleAssignmentRoute(
     if (request.method !== "GET") requireSameOrigin(request);
     const account = await accountFor(env.DB, request);
 
-    if (request.method === "GET" && isCollection && account.role !== "student") {
+    if (request.method === "GET" && isCollection && account.role !== "student" && !account.readOnly) {
       await cleanupExpiredAssignments(env);
     }
 

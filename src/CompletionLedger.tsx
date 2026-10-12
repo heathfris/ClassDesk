@@ -43,7 +43,7 @@ function cellValue(mark: LedgerMark | undefined): string {
   return "";
 }
 
-export default function CompletionLedger() {
+export default function CompletionLedger({ readOnly = false }: { readOnly?: boolean }) {
   const [data, setData] = useState<LedgerResponse | null>(null);
   const [settings, setSettings] = useState<LedgerSettings | null>(null);
   const [editing, setEditing] = useState(false);
@@ -106,10 +106,10 @@ export default function CompletionLedger() {
   return <div className="completion-ledger">
     <section className="ledger-toolbar">
       <div className="list-heading"><div><p className="section-index">COMPLETION LEDGER</p><h2>完成率台账</h2></div><span>{data.blocks.length} 个日期</span></div>
-      <div className="ledger-actions">
+      {!readOnly && <div className="ledger-actions">
         <button type="button" className="secondary" onClick={() => setEditing((value) => !value)}>{editing ? "关闭表头设置" : "表头设置"}</button>
         <button type="button" className="primary" onClick={() => void exportExcel()} disabled={exporting}>{exporting ? "正在导出…" : "导出 Excel"}</button>
-      </div>
+      </div>}
     </section>
     {error && <p className="error" role="alert">{error}</p>}
     {message && <p className="success" role="status">{message}</p>}

@@ -68,6 +68,27 @@ afterEach(() => {
 });
 
 describe("assignment screens", () => {
+  it("allows inspecting task details and targets in preview without editable controls", async () => {
+    vi.spyOn(window, "scrollTo").mockImplementation(() => undefined);
+    const task = { id: "preview-task", title: "预览作业", assignedOn: "2026-10-12", kind: "作业",
+      dueAt: "2099-10-12T09:00:00.000Z", status: "published", expectedCount: 1, targetStudentIds: ["preview-student"] };
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const path = String(input);
+      if (path === "/api/assignment-options") return Response.json({ students: [{ ...student, id: "preview-student", name: "张**", studentNumber: "2099******" }] });
+      if (path === "/api/assignments") return Response.json({ assignments: [task] });
+      return Response.json({ assignment: task });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<Assignments role="owner" readOnly />);
+    fireEvent.click(await screen.findByRole("button", { name: "查看" }));
+    expect(await screen.findByRole("heading", { name: "查看任务" })).not.toBeNull();
+    expect(screen.getByText("张**")).not.toBeNull();
+    expect(screen.getByDisplayValue("预览作业").closest("fieldset")!.disabled).toBe(true);
+    for (const label of ["保存修改", "保存草稿", "发布", "永久删除", "移入回收站"]) expect(screen.queryByRole("button", { name: label })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "关闭详情" }));
+    expect(screen.queryByRole("heading", { name: "查看任务" })).toBeNull();
+    expect(fetchMock.mock.calls.every(([, init]: [RequestInfo | URL, RequestInit?]) => !init?.method || init.method === "GET")).toBe(true);
+  });
   it("checks students who are expected by default", async () => {
     mockApi();
     render(<Assignments role="owner" />);

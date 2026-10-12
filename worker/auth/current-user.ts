@@ -11,6 +11,7 @@ export interface CurrentAccount {
   displayName: string;
   groupNumber?: number;
   isGroupLeader?: boolean;
+  readOnly?: boolean;
 }
 
 const SESSION_RENEWAL_INTERVAL_MS = 60 * 60 * 1000;
@@ -26,7 +27,21 @@ interface AccountRow {
   last_seen_at: string;
 }
 
+// The entry guard and individual route share one authenticated snapshot per request.
+const requestAccounts = new WeakMap<Request, { db: D1Database; account: Promise<CurrentAccount | null> }>();
+
 export async function getCurrentAccount(
+  db: D1Database,
+  request: Request,
+): Promise<CurrentAccount | null> {
+  const cached = requestAccounts.get(request);
+  if (cached?.db === db) return cached.account;
+  const account = readCurrentAccount(db, request);
+  requestAccounts.set(request, { db, account });
+  return account;
+}
+
+async function readCurrentAccount(
   db: D1Database,
   request: Request,
 ): Promise<CurrentAccount | null> {
@@ -49,7 +64,7 @@ export async function getCurrentAccount(
        WHERE sessions.token_hash = ?1
          AND sessions.revoked_at IS NULL
          AND sessions.expires_at > ?2
-         AND accounts.is_active = 1`,
+         AND (accounts.is_active = 1 OR accounts.id = 'classdesk-preview')`,
     )
     .bind(tokenHash, now)
     .first<AccountRow>();
@@ -72,6 +87,7 @@ export async function getCurrentAccount(
     role: row.role,
     identifier: row.identifier,
     displayName: row.display_name,
+    ...(row.id === "classdesk-preview" ? { readOnly: true } : {}),
     ...(row.role === "student" ? {
       groupNumber: row.group_number ?? undefined,
       isGroupLeader: row.is_group_leader === 1,

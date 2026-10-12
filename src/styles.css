@@ -166,6 +166,9 @@ input:focus { border-color: #2f5e8e; box-shadow: 0 0 0 3px #2f5e8e20; }
 .assignment-form-card, .assignment-list, .student-tasks section { border: 1px solid #d8dee8; padding: 34px; background: #fff; }
 .assignment-form-card h2, .assignment-list h2, .student-tasks h3 { margin: 10px 0 24px; font: 600 30px "STSong", SimSun, serif; }
 .assignment-form { width: 100%; }
+.assignment-form > .assignment-fields { margin: 0; padding: 0; border: 0; }
+.assignment-manager.preview-mode { grid-template-columns: 1fr; }
+.preview-notice { margin: 20px 0 0; padding: 14px 18px; border: 1px solid var(--line); border-radius: 12px; color: var(--muted); background: var(--surface); }
 .assignment-title { margin-bottom: 22px !important; }
 .form-row { display: grid; grid-template-columns: 1fr 1fr 1.35fr; gap: 22px; }
 .assignment-form label { margin-top: 0; }
