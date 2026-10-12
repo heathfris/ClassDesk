@@ -1,4 +1,6 @@
 import { HttpError } from "../http";
+import { checkInDistanceMeters } from "../../shared/checkInDistance";
+export { checkInDistanceMeters } from "../../shared/checkInDistance";
 
 export const ATTENDANCE_EXCLUSION_START = "2026-09-14";
 
@@ -17,15 +19,6 @@ export type CheckInLocationResult =
 export const CHECKIN_RADIUS_METERS = 75;
 export const CHECKIN_MAX_ACCURACY_METERS = 150;
 export const CHECKIN_HIGH_ACCURACY_METERS = 25;
-
-export function checkInDistanceMeters(lat1: number, lon1: number, lat2: number, lon2: number): number {
-  const radians = (degrees: number) => degrees * Math.PI / 180;
-  const latitudeDelta = radians(lat2 - lat1);
-  const longitudeDelta = radians(lon2 - lon1);
-  const a = Math.sin(latitudeDelta / 2) ** 2
-    + Math.cos(radians(lat1)) * Math.cos(radians(lat2)) * Math.sin(longitudeDelta / 2) ** 2;
-  return 6_371_000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-}
 
 export function validateCheckInLocation(
   location: CheckInLocation,

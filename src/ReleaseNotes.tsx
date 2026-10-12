@@ -4,6 +4,12 @@ import { version } from "../package.json";
 const releases = [
   {
     version,
+    date: "2026-10-12",
+    title: "签到定位优化",
+    changes: ["优化签到定位"],
+  },
+  {
+    version: "0.3.2",
     date: "2026-10-10",
     title: "作业提交与更新公告",
     changes: [

@@ -11,10 +11,11 @@ beforeEach(() => {
 afterEach(() => { cleanup(); localStorage.clear(); vi.restoreAllMocks(); });
 
 it("shows a new release as unread without sharing the read state between accounts", () => {
-  localStorage.setItem("classdesk:release-notes:student-a", "0.3.1");
+  localStorage.setItem("classdesk:release-notes:student-a", "0.3.2");
   const view = render(<ReleaseNotes accountId="student-a" />);
   expect(screen.getByRole("status", { name: "有未读更新公告" })).not.toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "更新公告" }));
+  expect(screen.getByText("优化签到定位")).not.toBeNull();
   expect(localStorage.getItem("classdesk:release-notes:student-a")).toBe(version);
   view.unmount();
   render(<ReleaseNotes accountId="student-b" />);

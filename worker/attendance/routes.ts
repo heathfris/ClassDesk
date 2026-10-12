@@ -293,7 +293,8 @@ async function studentCheckInTasks(db: D1Database, account: CurrentAccount): Pro
   }
   const { results } = await db.prepare(
     `SELECT id, attendance_date, period, status, completed_at, completed_by,
-            mode, checkin_opens_at, checkin_closes_at, checkin_radius_m
+            mode, checkin_opens_at, checkin_closes_at, checkin_radius_m,
+            checkin_center_latitude, checkin_center_longitude
      FROM attendance_sessions
      WHERE attendance_date = ?1 AND mode = 'geolocation' AND status = 'open'
        AND checkin_opens_at <= ?2 AND checkin_closes_at >= ?2
@@ -311,6 +312,8 @@ async function studentCheckInTasks(db: D1Database, account: CurrentAccount): Pro
       period: session.period,
       opensAt: session.checkin_opens_at,
       closesAt: session.checkin_closes_at,
+      centerLatitude: session.checkin_center_latitude ?? null,
+      centerLongitude: session.checkin_center_longitude ?? null,
       status: record?.status ?? "absent",
       checkedIn: record?.checkin_source === "geolocation" && record.status === "present",
       markedAt: record?.marked_at ?? null,
@@ -357,7 +360,9 @@ async function studentCheckIn(db: D1Database, account: CurrentAccount, sessionId
     accuracy: body.accuracy as number,
   }, { latitude: session.checkin_center_latitude, longitude: session.checkin_center_longitude });
   if (!result.accepted) {
-    throw new HttpError(422, result.reason === "outside_range" ? "当前位置超出签到范围，请到教学楼附近重试" : "定位精度不足，请重试或联系老师核对");
+    throw new HttpError(422, result.reason === "outside_range"
+      ? `设备定位距签到中心约 ${Math.ceil(result.distanceMeters)} 米，超出 ${CHECKIN_RADIUS_METERS} 米签到范围（报告定位误差约 ${Math.ceil(body.accuracy as number)} 米）。请重新定位或联系老师核对。`
+      : "定位精度不足，请重试或联系老师核对");
   }
 
   await db.batch([

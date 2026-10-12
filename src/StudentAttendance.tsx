@@ -7,6 +7,8 @@ export type CheckInTask = {
   period: "morning" | "afternoon";
   opensAt: string;
   closesAt: string;
+  centerLatitude: number | null;
+  centerLongitude: number | null;
   status: "present" | "absent" | "leave";
   checkedIn: boolean;
   markedAt: string | null;
@@ -61,14 +63,18 @@ export default function StudentAttendance({ data }: { data?: StudentAttendanceDa
       return;
     }
     setSubmitting(task.id);
-    setProgress("正在获取位置，最多等待 8 秒…");
+    setProgress("正在获取位置，最多等待 15 秒…");
     const controller = new AbortController();
     attempt.current = controller;
     let submitTimer: ReturnType<typeof setTimeout> | undefined;
     try {
-      const { coords } = await acquireCheckInLocation(navigator.geolocation, controller.signal, (accuracy) => {
-        setProgress(`定位误差约 ${Math.ceil(accuracy)} 米，正在等待更准确的位置…`);
-      });
+      const center = typeof task.centerLatitude === "number" && typeof task.centerLongitude === "number"
+        ? { latitude: task.centerLatitude, longitude: task.centerLongitude } : null;
+      const { coords } = await acquireCheckInLocation(navigator.geolocation, controller.signal, (accuracy, elapsedSeconds) => {
+        setProgress(accuracy === null
+          ? `已等待 ${elapsedSeconds} 秒，正在获取位置，最多等待 15 秒…`
+          : `已等待 ${elapsedSeconds} 秒，最佳定位误差约 ${Math.ceil(accuracy)} 米，正在等待更准确的位置…`);
+      }, center);
       if (controller.signal.aborted) return;
       setProgress(`定位误差约 ${Math.ceil(coords.accuracy)} 米，正在提交签到…`);
       submitTimer = setTimeout(() => controller.abort(), 2_000);
