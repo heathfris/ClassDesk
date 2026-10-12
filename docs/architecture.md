@@ -21,7 +21,7 @@ API 创建添加 `feedback` 来源标签，以及 `bug` 或 `enhancement` 分类
 
 ## 1. 最小架构
 
-### 只读预览账号（本地实现，待发布）
+### 只读预览账号（正式与 TEST 已发布）
 
 迁移 `0017_preview_account.sql` 仅新增保留 ID `classdesk-preview` 的合成 owner 账号，复用 PBKDF2 和现有会话，认证响应返回 `readOnly: true`。Worker 入口在业务路由前拦截，GET 使用明确白名单，其他请求除登录/退出外均拒绝；新 API 默认不开放预览。前端隐藏写入和下载入口，不能替代服务端鉴权。
 
