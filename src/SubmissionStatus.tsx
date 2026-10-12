@@ -15,7 +15,7 @@ interface AssignmentStatus {
 
 const groupNames = ["零", "一", "二", "三", "四", "五", "六"];
 
-export default function SubmissionStatus() {
+export default function SubmissionStatus({ readOnly = false }: { readOnly?: boolean }) {
   const [assignments, setAssignments] = useState<AssignmentStatus[]>([]);
   const [selectedId, setSelectedId] = useState("");
   const [error, setError] = useState("");
@@ -71,7 +71,7 @@ export default function SubmissionStatus() {
         </select></label>
         <div><span>提交进度</span><strong>{submitted} / {members.length}</strong><small>截止 {new Date(selected.dueAt).toLocaleString("zh-CN", { hour12: false })}</small></div>
       </section>
-      <section className="submission-overview"><label>压缩包名模板<input value={archiveTemplate} onChange={(event) => setArchiveTemplate(event.target.value)} /></label><label>组目录模板<input value={groupTemplate} onChange={(event) => setGroupTemplate(event.target.value)} /></label><button type="button" onClick={() => void exportZip()} disabled={exporting || !submitted}>{exporting ? "正在导出…" : "导出 ZIP"}</button></section>
+      {!readOnly && <section className="submission-overview"><label>压缩包名模板<input value={archiveTemplate} onChange={(event) => setArchiveTemplate(event.target.value)} /></label><label>组目录模板<input value={groupTemplate} onChange={(event) => setGroupTemplate(event.target.value)} /></label><button type="button" onClick={() => void exportZip()} disabled={exporting || !submitted}>{exporting ? "正在导出…" : "导出 ZIP"}</button></section>}
       <div className="submission-groups">{selected.groups.map((group) => (
         <section className="group-assignment" key={group.groupNumber}>
           <header><div><span>GROUP {group.groupNumber}</span><h2>{groupNames[group.groupNumber]}组</h2></div><strong>{group.members.filter((member) => member.submittedAt).length} / {group.members.length} 已交</strong></header>
@@ -81,7 +81,7 @@ export default function SubmissionStatus() {
               <td>{member.name}</td>
               <td><span className={`member-state ${member.submittedAt ? "done" : "missing"}`}>{member.submittedAt ? "已交" : "未交"}</span></td>
               <td>{member.submittedAt ? new Date(member.submittedAt).toLocaleString("zh-CN", { hour12: false }) : "—"}</td>
-              <td>{member.submissionId ? <a href={`/api/submissions/${member.submissionId}/download`}>下载</a> : "—"}</td>
+              <td>{member.submissionId ? (readOnly ? "仅预览提交状态" : <a href={`/api/submissions/${member.submissionId}/download`}>下载</a>) : "—"}</td>
             </tr>)}</tbody>
           </table>
         </section>

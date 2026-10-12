@@ -95,6 +95,7 @@ function accountJson(account: CurrentAccount) {
     role: account.role,
     identifier: account.identifier,
     displayName: account.displayName,
+    ...(account.readOnly ? { readOnly: true } : {}),
     ...(account.role === "student" ? {
       groupNumber: account.groupNumber,
       isGroupLeader: account.isGroupLeader ?? false,
@@ -203,7 +204,8 @@ async function login(request: Request, env: Env): Promise<Response> {
             students.group_number, students.is_group_leader
      FROM accounts
      LEFT JOIN students ON students.account_id = accounts.id
-     WHERE accounts.identifier = ?1 AND accounts.is_active = 1`,
+     WHERE accounts.identifier = ?1
+       AND (accounts.is_active = 1 OR accounts.id = 'classdesk-preview')`,
   )
     .bind(identifier)
     .first<AccountRow>();
@@ -231,6 +233,7 @@ async function login(request: Request, env: Env): Promise<Response> {
     role: row.role,
     identifier: row.identifier,
     displayName: row.display_name,
+    ...(row.id === "classdesk-preview" ? { readOnly: true } : {}),
     ...(row.role === "student" ? {
       groupNumber: row.group_number ?? undefined,
       isGroupLeader: row.is_group_leader === 1,

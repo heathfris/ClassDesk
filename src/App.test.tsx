@@ -12,6 +12,7 @@ type TestAccount = {
   displayName: string;
   groupNumber?: number;
   isGroupLeader?: boolean;
+  readOnly?: boolean;
 };
 
 function mockApi(initialAccount: TestAccount | null, logoutFails = false, assignments: Array<Record<string, unknown>> = []) {
@@ -118,6 +119,21 @@ afterEach(() => {
 });
 
 describe("ClassDesk role-aware shell", () => {
+  it("shows the owner navigation in preview mode without write actions", async () => {
+    mockApi({ id: "classdesk-preview", role: "owner", identifier: "classdesk.preview@001", displayName: "预览账号", readOnly: true }, false, [{
+      id: "preview-task", title: "预览任务", assignedOn: "2026-10-12", kind: "作业",
+      dueAt: "2099-10-12T09:00:00.000Z", status: "draft", expectedCount: 1,
+    }]);
+    render(<App />);
+    expect(await screen.findByText(/只读预览/)).not.toBeNull();
+    expect(await screen.findByText("预览任务")).not.toBeNull();
+    for (const label of ["提交情况", "今日考勤", "完成率台账", "学生管理", "退出登录"]) {
+      expect(screen.getByRole("button", { name: label })).not.toBeNull();
+    }
+    for (const label of ["修改密码", "问题反馈", "保存草稿", "编辑", "发布", "移入回收站"]) {
+      expect(screen.queryByRole("button", { name: label })).toBeNull();
+    }
+  });
   it("opens release notes from the brand and remembers that this account has read them", async () => {
     Object.defineProperty(HTMLDialogElement.prototype, "showModal", { configurable: true, value() { this.setAttribute("open", ""); } });
     Object.defineProperty(HTMLDialogElement.prototype, "close", { configurable: true, value() { this.removeAttribute("open"); } });

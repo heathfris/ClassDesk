@@ -1,4 +1,7 @@
 import { handleAuthRoute } from "./auth/routes";
+import { getCurrentAccount } from "./auth/current-user";
+import { previewRequestAllowed, previewResponse } from "./preview";
+import { errorResponse } from "./http";
 import { cleanupExpiredAssignments, handleAssignmentRoute } from "./assignments/routes";
 import { handleStudentRoute } from "./students/routes";
 import { cleanupExpiredSubmissions, handleSubmissionRoute } from "./submissions/routes";
@@ -10,6 +13,34 @@ import { handleFeedbackReviewRoute } from "./feedback/review";
 import { handleFeedbackTasks, processFeedbackQueue } from "./feedback/triage";
 
 export async function handleRequest(
+  request: Request,
+  env?: Env,
+): Promise<Response> {
+  const { pathname } = new URL(request.url);
+  try {
+    if (env && pathname !== "/api/auth/login" && pathname !== "/api/health") {
+      const account = await getCurrentAccount(env.DB, request);
+      if (account?.readOnly) {
+        if (!previewRequestAllowed(request)) {
+          return Response.json({ error: "预览账号仅可只读浏览，不能修改、提交、下载或导出" }, {
+            status: 403, headers: { "Cache-Control": "private, no-store" },
+          });
+        }
+        const response = await dispatchRequest(request, env);
+        if (pathname.startsWith("/api/auth/")) {
+          response.headers.set("Cache-Control", "private, no-store");
+          return response;
+        }
+        return await previewResponse(response, env.DB);
+      }
+    }
+    return await dispatchRequest(request, env);
+  } catch (error) {
+    return errorResponse(error);
+  }
+}
+
+async function dispatchRequest(
   request: Request,
   env?: Env,
 ): Promise<Response> {

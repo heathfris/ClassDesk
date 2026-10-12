@@ -115,7 +115,7 @@ function LocationCheckInForm({
   </div>;
 }
 
-export default function Attendance() {
+export default function Attendance({ readOnly = false }: { readOnly?: boolean }) {
   const [date, setDate] = useState(currentBeijingDate);
   const [period, setPeriod] = useState<AttendancePeriod>("morning");
   const [session, setSession] = useState<AttendanceSession | null>(null);
@@ -285,7 +285,7 @@ export default function Attendance() {
   }
 
   return <section className="attendance-module">
-    <div className="attendance-export-controls">
+    {!readOnly && <div className="attendance-export-controls">
       <div><strong>导出考勤表</strong><p className="muted">默认全部记录；可选择日期范围。点击直接下载原模板格式的 Excel，免考勤学生保留在表中并留空。已到留空，缺勤写“未到”，请假写“请假”。</p></div>
       <div className="attendance-export-fields">
         <label>开始日期<input aria-label="导出开始日期" type="date" value={exportStart} onChange={(event) => setExportStart(event.target.value)} /></label>
@@ -293,7 +293,7 @@ export default function Attendance() {
         <button type="button" className="secondary" onClick={() => { setExportStart(""); setExportEnd(""); }}>全部记录</button>
         <button type="button" className="primary" disabled={exporting} onClick={() => void exportAttendance()}>{exporting ? "导出中…" : "导出 Excel"}</button>
       </div>
-    </div>
+    </div>}
     <div className={`attendance-top-row${session ? " has-session" : ""}`}>
     <div className="attendance-controls">
       <label>日期<input aria-label="日期" type="date" value={date} onChange={(event) => setDate(event.target.value)} /></label>
@@ -307,8 +307,8 @@ export default function Attendance() {
     </div>
       {!loading && !session && <div className="module-placeholder attendance-create-card">
         <h2>{isWeekend(date) ? "周末尚未创建考勤场次" : "尚未创建考勤场次"}</h2>
-        <p>选择手动点名或定位签到，签到半径为 75 米。</p>
-        {!creatingMode && <div className="attendance-actions attendance-create-actions">
+        <p>{readOnly ? "请选择已有考勤场次的日期和时段。" : "选择手动点名或定位签到，签到半径为 75 米。"}</p>
+        {!readOnly && !creatingMode && <div className="attendance-actions attendance-create-actions">
           <button className="secondary" type="button" disabled={saving} onClick={() => void createSession("manual")}>创建手动点名</button>
           <button className="primary" type="button" disabled={saving} onClick={() => setCreatingMode("geolocation")}>配置定位签到</button>
         </div>}
@@ -323,12 +323,12 @@ export default function Attendance() {
           <h2>{session.mode === "geolocation" ? "签到名单核对" : "今日点名"}</h2>
           {session.mode === "geolocation" && <p className="muted">截止后自动完成并归档。定位未成功的同学可在此人工核对，保存补改不会重新开放签到。</p>}
         </div>
-        <div className="attendance-actions">
+        {!readOnly && <div className="attendance-actions">
           <button className="secondary danger" type="button" disabled={saving} onClick={() => void deleteSession()}>删除本次考勤</button>
           {session.mode === "manual" && session.status === "open" && <button className="secondary" type="button" disabled={saving} onClick={() => setCreatingMode("geolocation")}>将本场切换为定位签到</button>}
           <button className="secondary" type="button" disabled={saving} onClick={() => void save(false)}>保存点名</button>
           {session.status === "open" && <button className="primary" type="button" disabled={saving} onClick={() => void save(true)}>完成点名</button>}
-        </div>
+        </div>}
       </div>
       {session.mode === "geolocation" && <div className="attendance-session-details">
         <div className="attendance-session-meta">
@@ -337,14 +337,14 @@ export default function Attendance() {
           <div><span>截止时间</span><strong>{session.checkInClosesAt ? new Date(session.checkInClosesAt).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }) : "—"}</strong></div>
           <div><span>签到半径</span><strong>{session.radiusMeters} 米</strong></div>
         </div>
-        <AttendanceMap center={session.centerLatitude !== null && session.centerLongitude !== null ? { latitude: session.centerLatitude, longitude: session.centerLongitude } : null} readOnly />
+        {!readOnly && <AttendanceMap center={session.centerLatitude !== null && session.centerLongitude !== null ? { latitude: session.centerLatitude, longitude: session.centerLongitude } : null} readOnly />}
       </div>}
 
       <div className="attendance-list">
         <table><thead><tr><th>序号</th><th>学生</th><th>组别</th><th>状态</th>{session.mode === "geolocation" && <th>记录来源</th>}</tr></thead><tbody>
           {students.map((student) => <tr key={student.id} className={student.excluded ? "attendance-excluded" : undefined}>
             <td>{student.attendanceOrder}</td><td>{student.name}<small>{student.studentNumber}</small></td><td>{student.groupNumber}组</td>
-            <td>{student.excluded ? <span className="attendance-exemption">不计考勤</span> : <select aria-label={`${student.name}考勤状态`} value={statuses[student.id] ?? "present"} disabled={saving} onChange={(event) => setStatuses((current) => ({ ...current, [student.id]: event.target.value as AttendanceStatus }))}>{Object.entries(statusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>}</td>
+            <td>{student.excluded ? <span className="attendance-exemption">不计考勤</span> : readOnly ? (student.status ? statusLabels[student.status] : "未记录") : <select aria-label={`${student.name}考勤状态`} value={statuses[student.id] ?? "present"} disabled={saving} onChange={(event) => setStatuses((current) => ({ ...current, [student.id]: event.target.value as AttendanceStatus }))}>{Object.entries(statusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>}</td>
             {session.mode === "geolocation" && <td>{student.checkInSource === "geolocation" ? `定位签到${student.accuracyBucket === "high" ? " · 精度较高" : " · 精度可接受"}` : student.checkInSource === "manual" ? "管理员处理" : "未签到"}{student.markedAt && <small>{new Date(student.markedAt).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" })}</small>}</td>}
           </tr>)}
         </tbody></table>

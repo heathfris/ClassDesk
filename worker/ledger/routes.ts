@@ -237,7 +237,7 @@ export async function handleLedgerRoute(request: Request, env: Env): Promise<Res
     if (request.method !== "GET") requireSameOrigin(request);
     const account = await managerFor(env.DB, request);
     if (isLedger && request.method === "GET") {
-      await materializeCompletionLedger(env.DB);
+      if (!account.readOnly) await materializeCompletionLedger(env.DB);
       return await readLedger(env.DB);
     }
     if (isSettings && request.method === "PUT") return await updateSettings(env.DB, account, await readJsonObject(request));

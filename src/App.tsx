@@ -23,6 +23,7 @@ type Account = {
   displayName: string;
   groupNumber?: number;
   isGroupLeader?: boolean;
+  readOnly?: boolean;
 };
 
 type WorkspaceView = "practice" | "homework" | "test" | "studentAttendance" | "group" | "tasks" | "submissions" | "attendance" | "ledger" | "students";
@@ -128,6 +129,7 @@ function ChangePassword({ onClose }: { onClose: () => void }) {
 
 function Dashboard({ account, onLogout, logoutError }: { account: Account; onLogout: () => void; logoutError: string }) {
   const isAdmin = account.role !== "student";
+  const readOnly = account.readOnly === true;
   const [view, setView] = useState<WorkspaceView>(isAdmin ? "tasks" : "practice");
   const [changingPassword, setChangingPassword] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
@@ -152,7 +154,7 @@ function Dashboard({ account, onLogout, logoutError }: { account: Account; onLog
   ];
   const items = isAdmin ? adminItems : studentItems;
   const currentLabel = items.find((item) => item.id === view)?.label ?? "工作台";
-  const roleLabel = account.role === "owner" ? "班长" : account.role === "teacher" ? "老师" : account.isGroupLeader ? `${account.groupNumber ?? ""}组组长` : "学生";
+  const roleLabel = readOnly ? "预览账号" : account.role === "owner" ? "班长" : account.role === "teacher" ? "老师" : account.isGroupLeader ? `${account.groupNumber ?? ""}组组长` : "学生";
 
   return (
     <main className="workspace-shell">
@@ -169,13 +171,13 @@ function Dashboard({ account, onLogout, logoutError }: { account: Account; onLog
           ) : (
             <div className="nav-pending" key={item.id}><span>{item.label}</span><small>后续</small></div>
           ))}
-          <button type="button" onClick={() => { feedback.clearIndicator(); setFeedbackOpen(true); }}><span>问题反馈</span><StatusRing status={feedback.status} startedAt={feedback.startedAt} /></button>
+          {!readOnly && <button type="button" onClick={() => { feedback.clearIndicator(); setFeedbackOpen(true); }}><span>问题反馈</span><StatusRing status={feedback.status} startedAt={feedback.startedAt} /></button>}
         </nav>
         <div className="sidebar-account">
           <span className="account-avatar">{account.displayName.slice(0, 1)}</span>
           <div><strong>{account.displayName}</strong><span>{roleLabel}</span></div>
           <div className="sidebar-account-actions">
-            <button className="text-button" onClick={() => setChangingPassword(true)}>修改密码</button>
+            {!readOnly && <button className="text-button" onClick={() => setChangingPassword(true)}>修改密码</button>}
             <button className="text-button" onClick={onLogout}>退出登录</button>
           </div>
         </div>
@@ -186,6 +188,7 @@ function Dashboard({ account, onLogout, logoutError }: { account: Account; onLog
           <span>{roleLabel}</span>
         </header>
         {logoutError && <p className="workspace-error error" role="alert">{logoutError}</p>}
+        {readOnly && <p className="preview-notice" role="status">只读预览：学生姓名、学号已脱敏，不能修改、提交、下载或导出。</p>}
         {feedback.status === "failed" && <p className="workspace-error error" role="alert">反馈发送失败或结果待确认，请打开“问题反馈 → 反馈记录”查看。</p>}
         {!isAdmin && <>
           <div hidden={view !== "practice"}><Assignments role="student" kindFilter="练习" studentData={studentWorkspace.assignmentData} /></div>
@@ -194,11 +197,11 @@ function Dashboard({ account, onLogout, logoutError }: { account: Account; onLog
           {view === "studentAttendance" && <StudentAttendance data={studentWorkspace.attendanceData} />}
           {view === "group" && <GroupSubmissions />}
         </>}
-        {isAdmin && view === "tasks" && <Assignments role={account.role} />}
-        {isAdmin && view === "submissions" && <SubmissionStatus />}
-        {isAdmin && view === "attendance" && <Attendance />}
-        {isAdmin && view === "ledger" && <CompletionLedger />}
-        {isAdmin && view === "students" && <StudentManagement />}
+        {isAdmin && view === "tasks" && <Assignments role={account.role} readOnly={readOnly} />}
+        {isAdmin && view === "submissions" && <SubmissionStatus readOnly={readOnly} />}
+        {isAdmin && view === "attendance" && <Attendance readOnly={readOnly} />}
+        {isAdmin && view === "ledger" && <CompletionLedger readOnly={readOnly} />}
+        {isAdmin && view === "students" && <StudentManagement readOnly={readOnly} />}
       </section>
       {changingPassword && <ChangePassword onClose={() => setChangingPassword(false)} />}
       {feedbackOpen && <FeedbackDialog onClose={() => setFeedbackOpen(false)} onSubmit={(description) => { void feedback.send(description, currentLabel); setFeedbackOpen(false); }} sending={feedback.status === "sending"} records={feedback.records} historyLoading={feedback.historyLoading} historyError={feedback.historyError} onHistory={() => void feedback.loadHistory()} />}

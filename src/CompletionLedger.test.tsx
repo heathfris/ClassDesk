@@ -42,6 +42,13 @@ afterEach(() => {
 });
 
 describe("CompletionLedger", () => {
+  it("shows preview ledger records without settings or export controls", async () => {
+    mockLedger({ columns: [{ studentId: "s1", name: "张**", attendanceOrder: 1 }] });
+    render(<CompletionLedger readOnly />);
+    expect(await screen.findByText("张**")).not.toBeNull();
+    expect(screen.getByText("√")).not.toBeNull();
+    for (const label of ["表头设置", "导出 Excel", "保存表头"]) expect(screen.queryByRole("button", { name: label })).toBeNull();
+  });
   it("renders the header, student columns, and both kinds of marks", async () => {
     mockLedger();
     render(<CompletionLedger />);

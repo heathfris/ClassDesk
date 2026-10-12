@@ -11,6 +11,20 @@ afterEach(() => {
 });
 
 describe("student management", () => {
+  it("keeps preview roster filters while hiding account mutations", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ students: [{
+      id: "preview-student", name: "张**", studentNumber: "2099******", groupNumber: 1,
+      isActive: true, isGroupLeader: false, defaultAssignmentExpected: true,
+    }] })));
+    render(<StudentManagement readOnly />);
+    expect(await screen.findByText("张**")).not.toBeNull();
+    expect(screen.getByText("2099******")).not.toBeNull();
+    expect(screen.getByLabelText("组别筛选")).not.toBeNull();
+    for (const label of ["保存学生", "编辑", "重置密码", "停用", "启用"]) expect(screen.queryByRole("button", { name: label })).toBeNull();
+    expect(screen.queryByLabelText("姓名")).toBeNull();
+    fireEvent.change(screen.getByLabelText("组别筛选"), { target: { value: "2" } });
+    expect(screen.queryByText("张**")).toBeNull();
+  });
   it("filters the teacher-visible roster by group", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({ students: [{
       id: "student-1", name: "学生甲", studentNumber: "20230001", gender: "female", groupNumber: 1,

@@ -179,7 +179,7 @@ function TaskLine({ task, actions }: { task: Assignment; actions?: React.ReactNo
 
 export type StudentTaskData = { assignments: Assignment[]; loading: boolean; error: string; reload: () => Promise<void> };
 
-export default function Assignments({ role, kindFilter, studentData }: { role: Role; kindFilter?: "练习" | "作业" | "测试"; studentData?: StudentTaskData }) {
+export default function Assignments({ role, kindFilter, studentData, readOnly = false }: { role: Role; kindFilter?: "练习" | "作业" | "测试"; studentData?: StudentTaskData; readOnly?: boolean }) {
   const isAdmin = role !== "student";
   const [students, setStudents] = useState<StudentOption[]>([]);
   const [assignments, setAssignments] = useState<Assignment[]>([]);
@@ -247,6 +247,7 @@ export default function Assignments({ role, kindFilter, studentData }: { role: R
       setDueAt(new Date(due.getTime() - offset).toISOString().slice(0, 16));
       setNote(assignment.note ?? "");
       setSelected(assignment.targetStudentIds ?? []);
+      if (readOnly) setExpandedGroups([1, 2, 3, 4, 5, 6]);
       setListTab("active");
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (reason) {
@@ -284,11 +285,12 @@ export default function Assignments({ role, kindFilter, studentData }: { role: R
   const visibleAssignments = assignments.filter((task) => listTab === "trash" ? task.status === "trashed" : task.status !== "trashed");
 
   return (
-    <div className="assignment-manager">
-      <section className="assignment-form-card">
+    <div className={`assignment-manager${readOnly ? " preview-mode" : ""}`}>
+      {(!readOnly || editingId) && <section className="assignment-form-card">
         <p className="section-index">{editingId ? "EDIT TASK" : "NEW TASK"}</p>
-        <h2>{editingId ? "编辑任务" : "布置新任务"}</h2>
+        <h2>{readOnly ? "查看任务" : editingId ? "编辑任务" : "布置新任务"}</h2>
         <form className="assignment-form" onSubmit={save}>
+          <fieldset className="assignment-fields" disabled={readOnly}>
           <label className="assignment-title">任务名称<input maxLength={80} value={title ?? defaultTaskTitle(assignments, assignedOn, kind, editingId)} onChange={(event) => setTitle(event.target.value)} required /></label>
           <div className="form-row">
             <label>布置日期<input type="date" value={assignedOn} onChange={(event) => setAssignedOn(event.target.value)} required /></label>
@@ -330,14 +332,15 @@ export default function Assignments({ role, kindFilter, studentData }: { role: R
               })}
             </div>
           </fieldset>
+          </fieldset>
           {error && <p className="error" role="alert">{error}</p>}
           {message && <p className="success" role="status">{message}</p>}
           <div className="form-actions">
-            {editingId && <button type="button" className="secondary" onClick={() => { setEditingId(null); setTitle(null); }}>取消编辑</button>}
-            <button className="primary assignment-save">{editingId ? "保存修改" : "保存草稿"}</button>
+            {editingId && <button type="button" className="secondary" onClick={() => { setEditingId(null); setTitle(null); }}>{readOnly ? "关闭详情" : "取消编辑"}</button>}
+            {!readOnly && <button className="primary assignment-save">{editingId ? "保存修改" : "保存草稿"}</button>}
           </div>
         </form>
-      </section>
+      </section>}
 
       <section className="assignment-list">
         <div className="list-heading"><div><p className="section-index">TASK RECORDS</p><h2>任务记录</h2></div><span>{assignments.length} 项</span></div>
@@ -347,7 +350,7 @@ export default function Assignments({ role, kindFilter, studentData }: { role: R
         </div>
         {visibleAssignments.length ? visibleAssignments.map((task) => (
           <TaskLine key={task.id} task={task} actions={
-            <div className="task-actions">
+            readOnly ? <div className="task-actions"><button type="button" onClick={() => void edit(task.id)}>查看</button></div> : <div className="task-actions">
               {task.status !== "trashed" && <button type="button" onClick={() => edit(task.id)}>编辑</button>}
               {task.status === "draft" && <button type="button" onClick={() => act(task.id, "publish")}>发布</button>}
               {task.status !== "trashed" && <button type="button" onClick={() => act(task.id, "trash")}>移入回收站</button>}

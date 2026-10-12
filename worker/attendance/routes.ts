@@ -538,7 +538,7 @@ export async function handleAttendanceRoute(request: Request, env: Env): Promise
       return await studentCheckIn(env.DB, account, checkInMatch[1], await readJsonObject(request));
     }
     const account = await managerFor(env.DB, request);
-    if (((isCollection || isExport) && request.method === "GET") || (match && request.method === "PUT")) {
+    if (!account.readOnly && (((isCollection || isExport) && request.method === "GET") || (match && request.method === "PUT"))) {
       await completeExpiredAttendance(env.DB);
     }
     if (isExport && request.method === "POST") {
