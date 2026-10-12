@@ -9,7 +9,7 @@
 ClassDesk 是潍坊学院 2023 级数字媒体技术班的单班级工作台，覆盖账号登录、任务发布、作业收集、提交查看、批量导出、学生管理，以及后续的考勤、请假和 Excel 台账。
 
 - 远端主线是 `origin/main`；开始工作前检查 Git 状态、当前提交和远端是否有新提交。
-- 当前版本为 `v0.3.2`；上传上限提高至 200 MiB，任务移入回收站后保留 36 小时，增加近期更新公告与未读提示。具体主线提交、两端实际部署阶段及验收边界以 `HANDOFF.md` 最新章节为准。
+- 当前版本为 `v0.3.3`；签到定位最多等待 15 秒并按报告精度选最佳位置，较高精度且在范围内时提前提交。上传上限 200 MiB，任务移入回收站后保留 36 小时。具体主线提交、两端实际部署阶段及验收边界以 `HANDOFF.md` 最新章节为准。
 - 生产与 TEST D1 已应用至 `0016_submission_upload_limit.sql`。`0009` 已修正已有数据下的外键失败并完成迁移，不得为同步版本重跑旧迁移、重建数据库或复制测试数据。
 - 现役架构为 Cloudflare Worker + Static Assets + D1 + 私有 R2 + Cron + 反馈 Queue；正式域名为 `classdesk.date`，`workers.dev` 是回退入口。TEST 为 `test.classdesk.date`，使用独立 Worker/D1/R2/Queue。
 - 腾讯云方向已中止；`codex/archive/tencent-cloudbase-migration` 仅作历史归档，不得合并、覆盖或删除，除非用户明确授权。
@@ -61,6 +61,8 @@ ClassDesk 是潍坊学院 2023 级数字媒体技术班的单班级工作台，�
 - 正式 D1/R2 已存在真实使用痕迹（2026-09-18 16:17–16:39 连续 `submission.create`）。除只读检查外的任何云端操作都必须单独明确授权。
 
 ## Git 与交付
+
+- 2026-10-12 用户授权 v0.3.3 签到定位优化、本地验证、版本与公告更新（“优化签到定位”）、PR/合并、正式发布、本地/正式/TEST 同步和文档记录。本次无新迁移，不修改真实考勤或云资源配置。
 
 - 未获明确授权，不得 commit、push、merge、创建 PR、部署或发布。一次“提交”必须先确认是学生作业提交还是 Git 提交；本地 commit 不等于允许 push。
 - `test` push 由 GitHub Actions 部署隔离 TEST；`main` 合并由 Cloudflare Workers Builds 自动正式部署。合并前先检查迁移、Secrets 和 Queue 准备，不能把主线更新视为仅修改 Git。

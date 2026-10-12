@@ -292,7 +292,7 @@ describe("attendance routes", () => {
     expect(recordWrite?.args).not.toContain(120);
   });
 
-  it("shows only active check-in tasks to students and does not return the center coordinates", async () => {
+  it("returns the configured center with active tasks for student location sampling", async () => {
     const now = new Date();
     const date = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
     const { db } = database("student", studentRows, true, [], {
@@ -307,8 +307,7 @@ describe("attendance routes", () => {
     expect(response?.status).toBe(200);
     const body = await response?.json() as { tasks: Array<Record<string, unknown>> };
     expect(body.tasks).toHaveLength(1);
-    expect(body.tasks[0]).not.toHaveProperty("centerLatitude");
-    expect(body.tasks[0]).not.toHaveProperty("centerLongitude");
+    expect(body.tasks[0]).toMatchObject({ centerLatitude: 36, centerLongitude: 120 });
   });
 
   it("does not let a manager use the student check-in endpoint", async () => {
@@ -342,6 +341,29 @@ describe("attendance routes", () => {
     );
     expect(response?.status).toBe(422);
     expect((await response?.json() as { error?: string }).error).toContain("定位精度不足");
+    expect(statements.some(({ sql }) => sql.includes("INSERT INTO attendance_records"))).toBe(false);
+  });
+
+  it("explains out-of-range distance and accuracy without recording attendance", async () => {
+    const now = new Date();
+    const date = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+    const { db, statements } = database("student", studentRows, true, [], {
+      attendance_date: date, mode: "geolocation", checkin_opens_at: new Date(now.valueOf() - 60_000).toISOString(),
+      checkin_closes_at: new Date(now.valueOf() + 600_000).toISOString(),
+      checkin_center_latitude: 36, checkin_center_longitude: 120, checkin_radius_m: 75,
+    });
+    const response = await handleAttendanceRoute(
+      new Request("https://classdesk.test/api/attendance/attendance-session-1/check-in", {
+        method: "POST",
+        headers: { Origin: "https://classdesk.test", Cookie: "classdesk_session=student", "Content-Type": "application/json" },
+        body: JSON.stringify({ latitude: 36, longitude: 120.002, accuracy: 30, centerLongitude: 120.002 }),
+      }),
+      { DB: db } as Env,
+    );
+    expect(response?.status).toBe(422);
+    const body = await response?.json() as { error?: string };
+    expect(body.error).toContain("距签到中心约 180 米");
+    expect(body.error).toContain("报告定位误差约 30 米");
     expect(statements.some(({ sql }) => sql.includes("INSERT INTO attendance_records"))).toBe(false);
   });
 

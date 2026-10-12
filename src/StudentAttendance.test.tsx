@@ -15,9 +15,39 @@ const task = {
   id: "attendance-session-1", date: "2026-09-28", period: "morning" as const,
   opensAt: "2026-09-28T00:00:00.000Z", closesAt: "2026-09-28T01:00:00.000Z",
   status: "absent" as const, checkedIn: false, markedAt: null, accuracyBucket: null,
+  centerLatitude: 36, centerLongitude: 120,
 };
 
 describe("StudentAttendance", () => {
+  it("waits for refinement and submits only once after a precise in-range fix", async () => {
+    let onPosition!: PositionCallback;
+    const clearWatch = vi.fn();
+    Object.defineProperty(navigator, "geolocation", { configurable: true, value: {
+      watchPosition: vi.fn((success: PositionCallback) => { onPosition = success; return 42; }), clearWatch,
+    } });
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => init?.method === "POST"
+      ? Response.json({ markedAt: "2026-09-28T00:15:00.000Z" }) : Response.json({ tasks: [task] }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<StudentAttendance />);
+    const button = await screen.findByRole("button", { name: "定位并签到" });
+    vi.useFakeTimers();
+    fireEvent.click(button);
+    fireEvent.click(button);
+    act(() => onPosition({ coords: { latitude: 36, longitude: 120.002, accuracy: 120 } } as GeolocationPosition));
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("status").textContent).toContain("已等待 5 秒");
+    await act(async () => {
+      onPosition({ coords: { latitude: 36, longitude: 120, accuracy: 15 } } as GeolocationPosition);
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body))).toEqual({ latitude: 36, longitude: 120, accuracy: 15 });
+    act(() => onPosition({ coords: { latitude: 36, longitude: 120, accuracy: 5 } } as GeolocationPosition));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(clearWatch).toHaveBeenCalledWith(42);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it("requests location only after the student clicks and shows a successful check-in", async () => {
     const watchPosition = vi.fn((success: PositionCallback) => { success({
       coords: { latitude: 36, longitude: 120, accuracy: 12 } as GeolocationCoordinates,
@@ -42,7 +72,7 @@ describe("StudentAttendance", () => {
 
   it("shows a retry message when the server rejects the location", async () => {
     const watchPosition = vi.fn((success: PositionCallback) => { success({
-      coords: { latitude: 36, longitude: 120, accuracy: 50 } as GeolocationCoordinates,
+      coords: { latitude: 36, longitude: 120, accuracy: 20 } as GeolocationCoordinates,
     } as GeolocationPosition); return 42; });
     Object.defineProperty(globalThis.navigator, "geolocation", { configurable: true, value: { watchPosition, clearWatch: vi.fn() } });
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => String(input) === "/api/attendance/check-in"
@@ -55,7 +85,7 @@ describe("StudentAttendance", () => {
     expect((screen.getByRole("button", { name: "定位并签到" }) as HTMLButtonElement).disabled).toBe(false);
   });
 
-  it("does not submit a coarse fix and allows retry after eight seconds", async () => {
+  it("does not submit a coarse fix and allows retry after fifteen seconds", async () => {
     let onPosition!: PositionCallback;
     const clearWatch = vi.fn();
     Object.defineProperty(navigator, "geolocation", { configurable: true, value: {
@@ -69,7 +99,7 @@ describe("StudentAttendance", () => {
     fireEvent.click(button);
     act(() => onPosition({ coords: { latitude: 36, longitude: 120, accuracy: 200 } } as GeolocationPosition));
     expect(screen.getByRole("status").textContent).toContain("200 米");
-    await act(async () => { await vi.advanceTimersByTimeAsync(8000); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(15000); });
     expect(screen.getByRole("alert").textContent).toContain("定位误差约 200 米");
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect((screen.getByRole("button", { name: "定位并签到" }) as HTMLButtonElement).disabled).toBe(false);
