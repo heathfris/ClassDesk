@@ -53,6 +53,15 @@ describe("StudentCompletion", () => {
     expect(within(roster).getByText("学生乙")).not.toBeNull();
     expect(within(roster).getByRole("heading", { name: "合成作业一 · 最终结果" })).not.toBeNull();
   });
+  it("lists task results and personal details newest first", async () => {
+    mockData(); render(<StudentCompletion />);
+    const results = await screen.findByRole("table", { name: "任务提交结果" });
+    const rows = within(results).getAllByRole("row").slice(1);
+    expect(rows.map(row => within(row).getByRole("rowheader").textContent)).toEqual(["合成测试一", "合成作业一历史记录"]);
+    fireEvent.click(screen.getByRole("button", { name: "查看学生甲共计详情" }));
+    const personal = screen.getByRole("region", { name: "学生甲任务明细" });
+    expect(within(personal).getAllByRole("row").slice(1).map(row => row.querySelector("td")!.textContent)).toEqual(["合成测试一", "合成作业一历史记录"]);
+  });
   it("switches three charts, selects a day, and offers publish completion rate", async () => {
     mockData(); render(<StudentCompletion />);
     await screen.findByRole("table", { name: "学生完成统计" });

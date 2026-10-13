@@ -1,9 +1,12 @@
 import type { CompletionAssignment, CompletionStudent, CompletionTarget } from "../../src/completionStatistics";
 import { getCurrentAccount } from "../auth/current-user";
 
-// Exact IDs from dev/seed.sql; never infer synthetic identities from names or numbers.
-const SEED_STUDENT_IDS = ["student-local-001", "student-local-002", "student-local-003", "student-local-004", "student-local-005"];
-const seedPlaceholders = SEED_STUDENT_IDS.map(() => "?").join(", ");
+// Confirmed seed/test IDs; never infer synthetic identities from names or numbers.
+const EXCLUDED_STUDENT_IDS = [
+  "student-local-001", "student-local-002", "student-local-003", "student-local-004", "student-local-005",
+  "test-student-leader-01", "test-student-leader-02", "test-student-leader-03", "test-student-leader-04", "test-student-leader-05",
+];
+const excludedPlaceholders = EXCLUDED_STUDENT_IDS.map(() => "?").join(", ");
 
 export async function handleStudentCompletionRoute(request: Request, env: Env): Promise<Response | null> {
   if (request.method !== "GET" || new URL(request.url).pathname !== "/api/student-completion") return null;
@@ -29,9 +32,9 @@ export async function handleStudentCompletionRoute(request: Request, env: Env): 
     students.group_number AS groupNumber, students.attendance_order AS attendanceOrder,
     students.default_assignment_expected AS defaultExpected
     FROM students JOIN accounts ON accounts.id = students.account_id
-    WHERE accounts.role = 'student' AND students.id NOT IN (${seedPlaceholders})
+    WHERE accounts.role = 'student' AND students.id NOT IN (${excludedPlaceholders})
     ORDER BY students.attendance_order, students.id`)
-    .bind(...SEED_STUDENT_IDS).all<Omit<CompletionStudent, "defaultExpected"> & { defaultExpected: number }>();
+    .bind(...EXCLUDED_STUDENT_IDS).all<Omit<CompletionStudent, "defaultExpected"> & { defaultExpected: number }>();
   const assignments = await env.DB.prepare(`SELECT id, title, kind, status, assigned_on AS assignedOn,
     published_at AS publishedAt, due_at AS dueAt, deleted_at AS deletedAt
     FROM assignments WHERE published_at IS NOT NULL ORDER BY assigned_on, published_at, id`)
@@ -46,9 +49,9 @@ export async function handleStudentCompletionRoute(request: Request, env: Env): 
     LEFT JOIN submissions ON submissions.assignment_id = assignment_targets.assignment_id
       AND submissions.student_id = assignment_targets.student_id
     WHERE assignments.published_at IS NOT NULL AND assignment_targets.is_expected = 1
-      AND accounts.role = 'student' AND assignment_targets.student_id NOT IN (${seedPlaceholders})
+      AND accounts.role = 'student' AND assignment_targets.student_id NOT IN (${excludedPlaceholders})
     ORDER BY students.attendance_order, students.id`)
-    .bind(...SEED_STUDENT_IDS).all<CompletionTarget & { assignmentId: string }>();
+    .bind(...EXCLUDED_STUDENT_IDS).all<CompletionTarget & { assignmentId: string }>();
   const byAssignment = new Map<string, CompletionTarget[]>();
   for (const { assignmentId, ...target } of targets.results) {
     const rows = byAssignment.get(assignmentId) ?? [];

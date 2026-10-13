@@ -38,6 +38,13 @@ describe("student completion read API", () => {
       sqlite.prepare(`INSERT INTO students (id,account_id,gender,group_number,attendance_order)
         VALUES (?,?,'unspecified',1,?)`).run(id, id, index + 2);
     }
+    for (let index = 1; index <= 5; index++) {
+      const id = `test-student-leader-0${index}`;
+      sqlite.prepare(`INSERT INTO accounts (id,role,identifier,student_number,display_name,password_hash,is_active)
+        VALUES (?,'student',?,?,?,'synthetic',0)`).run(id, `test-leader-${index}`, `209998000${index}`, `测试组长${index}`);
+      sqlite.prepare(`INSERT INTO students (id,account_id,gender,group_number,attendance_order,is_group_leader)
+        VALUES (?,?,'unspecified',?, ?,1)`).run(id, id, index, 10000 + index);
+    }
     for (const token of ["owner", "teacher", "student", "leader", "classdesk-preview"]) {
       sqlite.prepare("INSERT INTO sessions (id,account_id,token_hash,expires_at,last_seen_at) VALUES (?,?,?,'2099-01-01T00:00:00.000Z',?)")
         .run(token, token, await hashSessionToken(token), new Date().toISOString());
@@ -46,7 +53,8 @@ describe("student completion read API", () => {
       sqlite.prepare(`INSERT INTO assignments (id,assigned_on,kind,due_at,status,export_sequence,published_at,created_by_account_id,updated_by_account_id,title)
         VALUES (?,'2026-10-13',?,'2099-01-01T00:00:00.000Z',?,?,?,'owner','owner',?)`)
         .run(id, kind, published ? "published" : "draft", sequence, published ? "2026-10-13T01:00:00.000Z" : null, id);
-      const seeds = Array.from({ length: 5 }, (_, index) => `student-local-00${index + 1}`);
+      const seeds = [...Array.from({ length: 5 }, (_, index) => `student-local-00${index + 1}`),
+        ...Array.from({ length: 5 }, (_, index) => `test-student-leader-0${index + 1}`)];
       for (const student of id === "seed-only" ? seeds : ["s1", "s2", ...seeds]) {
         sqlite.prepare("INSERT INTO assignment_targets (assignment_id,student_id,student_name_snapshot,group_number_snapshot,is_expected) VALUES (?,?,?,2,?)")
           .run(id, student, `快照${student}`, id === "task-test" && student === "s2" ? 0 : 1);
@@ -111,6 +119,13 @@ describe("student completion read API", () => {
     expect(body.students[0].name).toBe("合" + "*".repeat(Array.from("合成人员student").length - 1));
     expect(JSON.stringify(body)).not.toContain("快照s1");
     expect(sqlite.prepare("SELECT total_changes() AS count").get()!.count).toBe(before);
+  });
+  it("excludes confirmed test leaders and their test-only tasks while retaining real leaders and test-kind tasks", async () => {
+    const body = await (await request("owner")).json() as CompletionData;
+    expect(body.students.map(s => s.studentId)).toEqual(["s1", "s2"]);
+    expect(body.assignments.some(a => a.id === "seed-only")).toBe(false);
+    expect(body.assignments.some(a => a.id === "task-test")).toBe(true);
+    expect(body.assignments.flatMap(a => a.targets).some(t => t.studentId.startsWith("test-student-leader-"))).toBe(false);
   });
   it("preserves historical responsibility for inactive accounts", async () => {
     sqlite.exec("UPDATE accounts SET is_active=0 WHERE id='leader'");

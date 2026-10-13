@@ -110,7 +110,9 @@ export default function StudentCompletion() {
 
   const students = selectCompletionStudents(data, history).filter((s) => (!group || s.groupNumber === Number(group)) && s.name.includes(search.trim()));
   const ids = new Set(students.map((s) => s.studentId));
-  const assignments = data.assignments.filter((a) => (!assignedStart || a.assignedOn >= assignedStart) && (!assignedEnd || a.assignedOn <= assignedEnd));
+  const assignments = data.assignments
+    .filter((a) => (!assignedStart || a.assignedOn >= assignedStart) && (!assignedEnd || a.assignedOn <= assignedEnd))
+    .sort((a, b) => b.publishedAt.localeCompare(a.publishedAt) || b.assignedOn.localeCompare(a.assignedOn) || b.id.localeCompare(a.id));
   const rows = buildStudentSummaries(assignments, students, data.generatedAt);
   if (sort !== "order") rows.sort((a, b) => sort === "rateAsc" ? (a.rate ?? 2) - (b.rate ?? 2) : (b.rate ?? -1) - (a.rate ?? -1));
   const totals = rows.reduce((sum, row) => ({ submitted: sum.submitted + row.total.submitted, expected: sum.expected + row.total.expected,
