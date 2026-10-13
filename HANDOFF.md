@@ -1,11 +1,17 @@
 # ClassDesk 当前接手文档
 
-## 2026-10-13 v0.3.6 学生完成详情正式发布与三端同步（发布中）
+## 2026-10-13 v0.3.6 学生完成详情正式发布与三端同步（已完成）
 
 - 用户验收 TEST 后授权正式发布、版本增加 0.02、CI／PR／合并、本地／正式／TEST 及文档同步。版本从 0.3.4 升至 0.3.6，公告“新增学生完成详情”，保留历史公告；不夹带原有预览反馈改动，不迁移、修改 Secrets／配置或真实业务记录。
 - 基线 origin/main 094f7f2、已验收 TEST 564816c；复用 student-completion-test worktree 的 codex/v036-student-completion。正式接口额外只读历史 import 台账，按现有台账名单、豁免日期、null 标记补齐；同日同类型已有有效发布任务时不重复计入，所有未知实际时间保持 null。TEST 显示快照读取不变，不把快照写入正式。
 - 相关路由／公告回归先失败后通过，全量 43 文件／412 项、类型检查及客户端／Worker 构建通过；独立审查无阻塞问题。正式原始路径四次业务 SELECT，预览身份继续脱敏、禁止写入，合成历史测试确认 total_changes 不增加。
-- 正式和 TEST 只读迁移核对均已到 0018、外键检查为空，预览账号 is_active=0；两端现役十项 Secrets 与各自反馈 Queue 已核对。本次没有新迁移或数据复制。后续填写 PR、CI、部署及线上只读验收回执。
+- 正式和 TEST 只读迁移核对均已到 0018、外键检查为空，预览账号 is_active=0；两端现役十项 Secrets 与各自反馈 Queue 已核对。本次没有新迁移或数据复制。
+- 发布提交 af4dc94 经 [PR #32](https://github.com/heathfris/ClassDesk/pull/32) 的分支 CI 38403363403、PR CI 38403393141 和 Workers Builds 检查通过，2026-10-13 21:16:15 CST 合并为 cf4a856be228a3c493b6a782ccd133e56c3b1c23。主线 CI [38403616692](https://github.com/heathfris/ClassDesk/actions/runs/38403616692)、TEST 部署 [38403634553](https://github.com/heathfris/ClassDesk/actions/runs/38403634553) 成功；TEST 迁移没有待应用项。
+- 正式 Workers Builds 1c9e36b8-3662-4cf8-a761-ec244668f606 检查显示成功，但实际部署清单和首页仍为旧版，未仅凭构建成功判定上线。随后使用已核验发布副本的 dist/classdesk/wrangler.json 部署正式，版本 50e4ea4c-a671-4bad-8df2-92c84257d316；TEST 版本 5a6b24ec-90a4-4244-921f-51ab65572907。两端 100% 部署和线上资产实查为准；后续自动发布须继续核对实际版本。
+- 两端首页／health／主脚本 200，JS /assets/index-U7tZqlsk.js 与 CSS /assets/index-Ctxo8ced.css 均与发布构建 SHA256 一致，含 v0.3.6 和新公告。匿名统计 401、只读预览统计 200／private-no-store、写任务 403；姓名及 studentId／target ID 关联脱敏，无学号、认证或文件信息。真实时间缺失的历史均为空；验证会话已注销。
+- 正式响应 36 人、27 条记录（12 个发布任务＋15 个台账历史）、658 应交／496 已交，最早 9/7，9/7 作业／练习各 25/25。TEST 完整响应仍等于既有脱敏快照，658／493；正式真实提交由当晚继续发生的正常提交更新，TEST 快照不会自动同步。本轮未导入、更新或删除真实学生、任务、提交、台账和文件；复核正式 students／assignments／submissions 为 46／22／198、import 块／勾选 10／331，TEST accounts／students／assignments／submissions 仍 16／6／5／2、快照 27 条，SELECT rows_written=0。
+- 两端实际预览浏览器 1460×920／390×844：新版未读公告、27 条倒序结果、15 条台账历史、9/7 去重 25 人、三类图形、精简顶部和手机无整页溢出／运行异常均通过。8 张脱敏截图及 v036-browser-receipt.json 位于工作区外既有 student-completion/ 验收目录，已查看；专用隐藏浏览器关闭、会话退出，临时脚本清理，复用缓存保留。
+- 本地 main 快进同步后恢复原有预览反馈改动，恢复前后差异补丁 SHA256 完全一致（9c3c8004844aa29ad3ebc1a7c6501e02684ba6d01b4940d150033f164f74c07b）；恢复后全量 43 文件／416 项及类型检查／构建通过。原有 8 个修改路径和 local/、BLOCKED.md、PROGRESS.md 保留，备份／stash 在本地；本次发布只包含学生完成详情。AGENTS、需求、架构、CHANGELOG、设计、计划及本节最终回执同步 main／test，不递归记录文档自身提交或同代码重复部署 UUID。
 
 ## 2026-10-13 学生完成详情顶部精简（TEST 已部署）
 
