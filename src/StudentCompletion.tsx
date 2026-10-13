@@ -140,13 +140,14 @@ export default function StudentCompletion() {
   const taskState = (a: CompletionAssignment) => a.source === "ledger" ? "台账结果" : completionTaskEnded(a, data.generatedAt) ? "最终结果" : "当前结果";
 
   return <div className="student-completion">
-    <section className="completion-intro">
-      <div><p className="section-index">STUDENT COMPLETION</p><h2>从任务到每个人的完成情况</h2><p className="muted">{hasHistory ? "按任务结果统计，并用台账历史补齐缺失记录。" : "按已发布任务统计，任务结束后保留结果。"}重交只算一份。</p></div>
+    <div className="completion-toolbar">
+      <div className="completion-notes">
+        {data.sourceCapturedAt && <p className="completion-hint">正式数据快照 · 复制于 {timeLabel(data.sourceCapturedAt)}（北京时间），不会自动同步。</p>}
+        {data.historyCapturedAt && <p className="completion-hint">台账历史补充于 {timeLabel(data.historyCapturedAt)}（北京时间）。</p>}
+        {hasHistory && <p className="completion-hint">台账历史只保存日期及勾选结果，没有实际发布时间、截止时间和提交时间；同日同类型已有任务时不重复计入。</p>}
+      </div>
       <button type="button" className="secondary" disabled={loading} onClick={() => setReload((n) => n + 1)}>{loading ? "刷新中…" : "刷新数据"}</button>
-    </section>
-    {data.sourceCapturedAt && <p className="completion-hint">正式数据快照 · 复制于 {timeLabel(data.sourceCapturedAt)}（北京时间），不会自动同步。</p>}
-    {data.historyCapturedAt && <p className="completion-hint">台账历史补充于 {timeLabel(data.historyCapturedAt)}（北京时间）。</p>}
-    {hasHistory && <p className="completion-hint">台账历史只保存日期及勾选结果，没有实际发布时间、截止时间和提交时间；同日同类型已有任务时不重复计入。</p>}
+    </div>
     {error && <p className="error" role="alert">{error}（当前显示上次读取结果）</p>}
     <div className="completion-summary">
       <div><span>已交 / 应交</span><strong>{totals.submitted}<small> / {totals.expected}</small></strong><p>{students.length} 位学生 · {taskList.length} 个任务</p></div>
