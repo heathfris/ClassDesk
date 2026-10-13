@@ -27,6 +27,37 @@ function session(mode: "manual" | "geolocation" = "manual") {
 }
 
 describe("Attendance", () => {
+  it("chooses a code mode, publishes only a time window and displays the persisted code", async () => {
+    let created = false;
+    const codeSession = { ...session(), mode: "code", checkInCode: "42", checkInOpensAt: "2026-10-13T00:00:00.000Z", checkInClosesAt: "2026-10-13T00:30:00.000Z" };
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === "POST") { created = true; return Response.json({ session: codeSession }, { status: 201 }); }
+      return created ? Response.json({ session: codeSession, students: [] }) : Response.json({ error: "该考勤场次尚未创建" }, { status: 404 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<Attendance />);
+    fireEvent.click(await screen.findByRole("radio", { name: /考勤码签到/ }));
+    expect(screen.getByRole("radio", { name: /考勤码签到/ }).getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByRole("radio", { name: /地理位置签到/ })).not.toBeNull();
+    expect(screen.queryByTestId("attendance-map")).toBeNull();
+    fireEvent.change(screen.getByLabelText("日期"), { target: { value: "2026-10-13" } });
+    fireEvent.click(await screen.findByRole("radio", { name: /考勤码签到/ }));
+    fireEvent.change(screen.getByLabelText("签到开放时间"), { target: { value: "2026-10-13T08:00" } });
+    fireEvent.change(screen.getByLabelText("签到截止时间"), { target: { value: "2026-10-13T08:30" } });
+    fireEvent.click(screen.getByRole("button", { name: "发布考勤码签到" }));
+    expect(await screen.findByText("42")).not.toBeNull();
+    const call = fetchMock.mock.calls.find(([, init]) => init?.method === "POST");
+    expect(JSON.parse(String(call?.[1]?.body))).toEqual({ date: "2026-10-13", period: "morning", mode: "code", opensAt: "2026-10-13T00:00:00.000Z", closesAt: "2026-10-13T00:30:00.000Z" });
+    expect(screen.queryByRole("radio")).toBeNull();
+  });
+  it("does not render a code value or code controls for a read-only preview", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ session: { ...session(), mode: "code", checkInCode: "42" }, students: [] })));
+    render(<Attendance readOnly />);
+    expect(await screen.findByText("签到名单核对")).not.toBeNull();
+    expect(screen.queryByText("42")).toBeNull();
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(screen.queryByRole("button", { name: "发布考勤码签到" })).toBeNull();
+  });
   it("previews actual attendance status without editing or exporting", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({ session: session("geolocation"), students: [{
       id: "preview-student", name: "张**", studentNumber: "2099******", attendanceOrder: 1,
@@ -64,9 +95,9 @@ describe("Attendance", () => {
     vi.stubGlobal("fetch", fetchMock);
     render(<Attendance />);
     fireEvent.change(await screen.findByLabelText("日期"), { target: { value: "2026-10-09" } });
-    fireEvent.click(await screen.findByRole("button", { name: "配置定位签到" }));
+    fireEvent.click(await screen.findByRole("radio", { name: /地理位置签到/ }));
     expect(screen.getByLabelText("签到地点名称")).toHaveProperty("value", "潍坊学院天一楼教室签到点");
-    fireEvent.click(screen.getByRole("button", { name: "发布定位签到" }));
+    fireEvent.click(screen.getByRole("button", { name: "发布地理位置签到" }));
     await waitFor(() => expect(fetchMock.mock.calls.some(([, init]) => init?.method === "POST")).toBe(true));
     const request = fetchMock.mock.calls.find(([, init]) => init?.method === "POST");
     expect(JSON.parse(String(request?.[1]?.body))).toMatchObject({
@@ -143,12 +174,12 @@ describe("Attendance", () => {
 
     render(<Attendance />);
     fireEvent.change(await screen.findByLabelText("日期"), { target: { value: "2026-09-18" } });
-    fireEvent.click(await screen.findByRole("button", { name: "配置定位签到" }));
+    fireEvent.click(await screen.findByRole("radio", { name: /地理位置签到/ }));
     fireEvent.click(screen.getByRole("button", { name: "选择测试地点" }));
     fireEvent.change(screen.getByLabelText("签到地点名称"), { target: { value: "教学楼签到点" } });
     fireEvent.change(screen.getByLabelText("签到开放时间"), { target: { value: "2026-09-18T08:00" } });
     fireEvent.change(screen.getByLabelText("签到截止时间"), { target: { value: "2026-09-18T08:30" } });
-    fireEvent.click(screen.getByRole("button", { name: "发布定位签到" }));
+    fireEvent.click(screen.getByRole("button", { name: "发布地理位置签到" }));
 
     await waitFor(() => expect(fetchMock.mock.calls.some(([, init]) => init?.method === "POST")).toBe(true));
     const request = fetchMock.mock.calls.find(([url, init]) => String(url) === "/api/attendance/sessions" && init?.method === "POST");
@@ -177,7 +208,7 @@ describe("Attendance", () => {
     fireEvent.change(await screen.findByLabelText("日期"), { target: { value: "2026-09-18" } });
     fireEvent.click(await screen.findByRole("button", { name: "将本场切换为定位签到" }));
     fireEvent.click(screen.getByRole("button", { name: "选择测试地点" }));
-    fireEvent.click(screen.getByRole("button", { name: "发布定位签到" }));
+    fireEvent.click(screen.getByRole("button", { name: "发布地理位置签到" }));
 
     await waitFor(() => expect(converted).toBe(true));
     expect(await screen.findByText("签到名单核对")).not.toBeNull();

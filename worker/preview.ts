@@ -43,7 +43,9 @@ export async function previewResponse(response: Response, db: D1Database): Promi
   function redact(value: unknown, key = ""): unknown {
     if (Array.isArray(value)) return value.map((item) => redact(item, key));
     if (value !== null && typeof value === "object") {
-      return Object.fromEntries(Object.entries(value).map(([name, item]) => [text(name), redact(item, name)]));
+      return Object.fromEntries(Object.entries(value)
+        .filter(([name]) => !["checkInCode", "checkin_code"].includes(name))
+        .map(([name, item]) => [text(name), redact(item, name)]));
     }
     if (typeof value !== "string") return value;
     if (key === "name" || key === "displayName") return maskName(value);

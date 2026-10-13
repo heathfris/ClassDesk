@@ -62,7 +62,7 @@ function database(
           session.status = "completed";
           session.completed_at = statement.args[0] as string;
         }
-        if (statement.sql.includes("INSERT INTO attendance_records") && statement.sql.includes("'geolocation'")) {
+        if (statement.sql.includes("INSERT INTO attendance_records") && (statement.sql.includes("'geolocation'") || statement.args[5] === "geolocation")) {
           records[0] = {
             student_id: statement.args[1], status: "present", marked_at: statement.args[3],
             checkin_source: "geolocation", location_accuracy_bucket: statement.args[4],
