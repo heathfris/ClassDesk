@@ -106,8 +106,43 @@ describe("student completion read API", () => {
     expect(JSON.stringify(body)).not.toMatch(/private\/object|private.zip|etag|pending\/object/);
     expect(sqlite.prepare("SELECT total_changes() AS count").get()!.count).toBe(before);
     expect(statements.every((sql) => /^\s*SELECT/i.test(sql))).toBe(true);
-    expect(statements.join(" ")).not.toMatch(/completion_ledger|audit_events|submission_uploads/);
-    expect(statements).toHaveLength(4);
+    expect(statements.join(" ")).not.toMatch(/audit_events|submission_uploads/);
+    expect(statements).toHaveLength(5);
+  });
+  it("fills missing published-task history from imported ledger without writes or invented timestamps", async () => {
+    sqlite.exec(`UPDATE students SET in_completion_ledger=1 WHERE id IN ('s1','s2','test-student-leader-01');
+      UPDATE students SET ledger_blank_from='2026-09-08' WHERE id='s2';
+      INSERT INTO completion_ledger_blocks (id,ledger_on,source,materialized_at) VALUES
+        ('history-7','2026-09-07','import','2026-09-20'),('history-8','2026-09-08','import','2026-09-20'),
+        ('history-overlap','2026-10-13','import','2026-10-14'),('history-auto','2026-09-09','auto','2026-09-20'),
+        ('history-empty','2026-09-10','import','2026-09-20');
+      INSERT INTO completion_ledger_marks (block_id,kind,student_id,mark) VALUES
+        ('history-7','作业','s1','submitted'),('history-7','练习','s1','submitted'),('history-7','作业','test-student-leader-01','submitted'),
+        ('history-8','作业','s1','submitted'),('history-8','作业','s2','null'),('history-overlap','作业','s1','submitted'),
+        ('history-auto','作业','s1','submitted'),('history-empty','作业','s2','null');`);
+    try {
+      const before = sqlite.prepare("SELECT total_changes() AS count").get()!.count;
+      const body = await (await request("owner")).json() as CompletionData;
+      const history = body.assignments.filter(a => a.source === "ledger");
+      expect(history).toHaveLength(3);
+      const homework = history.find(a => a.assignedOn === "2026-09-07" && a.kind === "作业")!;
+      expect(homework).toMatchObject({ status: "historical", publishedAt: null, dueAt: null, deletedAt: null, targets: [
+        { studentId: "s1", name: "合成人员student", submittedAt: null, ledgerSubmitted: true },
+        { studentId: "s2", name: "合成人员leader", submittedAt: null, ledgerSubmitted: false },
+      ] });
+      expect(history.find(a => a.assignedOn === "2026-09-08")!.targets.map(t => t.studentId)).toEqual(["s1"]);
+      expect(history.every(a => a.targets.every(t => !t.studentId.startsWith("test-")))).toBe(true);
+      const preview = await (await request("classdesk-preview")).json() as CompletionData;
+      const previewHistory = preview.assignments.filter(a => a.source === "ledger");
+      expect(previewHistory).toHaveLength(3);
+      expect(previewHistory.every(a => a.targets.every(t => t.name.includes("*") && t.studentId.startsWith("preview-student-")))).toBe(true);
+      expect(JSON.stringify(previewHistory)).not.toMatch(/合成人员student|合成人员leader|studentNumber/);
+      expect(sqlite.prepare("SELECT total_changes() AS count").get()!.count).toBe(before);
+      expect(statements.every(sql => /^\s*SELECT/i.test(sql))).toBe(true);
+    } finally {
+      sqlite.exec(`DELETE FROM completion_ledger_blocks WHERE id LIKE 'history-%';
+        UPDATE students SET in_completion_ledger=0,ledger_blank_from=NULL;`);
+    }
   });
   it("keeps preview identities linked and masked without business writes", async () => {
     const before = sqlite.prepare("SELECT total_changes() AS count").get()!.count;

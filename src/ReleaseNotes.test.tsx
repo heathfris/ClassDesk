@@ -11,10 +11,13 @@ beforeEach(() => {
 afterEach(() => { cleanup(); localStorage.clear(); vi.restoreAllMocks(); });
 
 it("shows a new release as unread without sharing the read state between accounts", () => {
-  localStorage.setItem("classdesk:release-notes:student-a", "0.3.3");
+  localStorage.setItem("classdesk:release-notes:student-a", "0.3.4");
   const view = render(<ReleaseNotes accountId="student-a" />);
   expect(screen.getByRole("status", { name: "有未读更新公告" })).not.toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "更新公告" }));
+  expect(screen.getByText("新增学生完成详情")).not.toBeNull();
+  expect(screen.getByText("班长和教师可查看学生的作业、练习、测试及共计完成情况，展开任务明细与提交名单。")).not.toBeNull();
+  expect(screen.getByText("支持折线图、柱状图和面积图，按人数、份数或完成率查看趋势。")).not.toBeNull();
   expect(screen.getByText("新增考勤码签到")).not.toBeNull();
   expect(screen.getByText("管理员创建考勤时，可选择地理位置签到或考勤码签到。")).not.toBeNull();
   expect(screen.getByText("系统自动生成两位考勤码，学生输入正确码即可签到，无需定位。")).not.toBeNull();
