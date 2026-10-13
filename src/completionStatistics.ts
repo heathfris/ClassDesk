@@ -7,7 +7,7 @@ export interface CompletionAssignment {
   id: string; title: string; kind: CompletionKind; status: "published" | "trashed"; assignedOn: string; publishedAt: string;
   dueAt: string; deletedAt: string | null; targets: CompletionTarget[];
 }
-export interface CompletionData { students: CompletionStudent[]; assignments: CompletionAssignment[]; generatedAt: string }
+export interface CompletionData { students: CompletionStudent[]; assignments: CompletionAssignment[]; generatedAt: string; sourceCapturedAt?: string }
 export interface CompletionCount { submitted: number; expected: number }
 export interface StudentSummary extends CompletionStudent {
   作业: CompletionCount; 练习: CompletionCount; 测试: CompletionCount;

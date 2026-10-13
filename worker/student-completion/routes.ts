@@ -13,6 +13,18 @@ export async function handleStudentCompletionRoute(request: Request, env: Env): 
   if (account.role !== "owner" && account.role !== "teacher") {
     return Response.json({ error: "没有权限执行此操作" }, { status: 403, headers });
   }
+  // Explicitly imported TEST display data stays separate from live business tables.
+  if (env.R2_BUCKET_NAME === "classdesk-test-submissions" && await env.DB.prepare(
+    "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'student_completion_snapshot'",
+  ).first()) {
+    const snapshot = await env.DB.prepare(
+      "SELECT payload, preview_payload, captured_at FROM student_completion_snapshot WHERE id = 'production'",
+    ).first<{ payload: string; preview_payload: string; captured_at: string }>();
+    if (snapshot) return Response.json({
+      ...JSON.parse(account.readOnly ? snapshot.preview_payload : snapshot.payload),
+      generatedAt: new Date().toISOString(), sourceCapturedAt: snapshot.captured_at,
+    }, { headers });
+  }
   const students = await env.DB.prepare(`SELECT students.id AS studentId, accounts.display_name AS name,
     students.group_number AS groupNumber, students.attendance_order AS attendanceOrder,
     students.default_assignment_expected AS defaultExpected

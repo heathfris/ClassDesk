@@ -122,4 +122,50 @@ describe("student completion read API", () => {
       sqlite.exec("UPDATE accounts SET is_active=1 WHERE id='leader'");
     }
   });
+  it("serves a TEST-only read snapshot to admins and its sanitized copy to preview", async () => {
+    sqlite.exec(readFileSync(new NodeURL("./test-snapshot.sql", import.meta.url), "utf8"));
+    const snapshot = { students: [{ studentId: "snapshot-student-1", name: "复制学生甲", groupNumber: 1, attendanceOrder: 1, defaultExpected: true }],
+      assignments: [{ id: "snapshot-task-1", title: "复制学生甲的任务", kind: "作业", status: "trashed", assignedOn: "2026-10-01", publishedAt: "2026-10-01T01:00:00Z", dueAt: "2026-10-02T01:00:00Z", deletedAt: null,
+        targets: [{ studentId: "snapshot-student-1", name: "复制学生甲", groupNumber: 1, submittedAt: "2026-10-01T02:00:00Z" }] }], generatedAt: "2026-10-13T01:00:00Z" };
+    const preview = JSON.parse(JSON.stringify(snapshot).replaceAll("复制学生甲", "复****").replaceAll("snapshot-student-1", "preview-student-1"));
+    sqlite.prepare("INSERT INTO student_completion_snapshot VALUES ('production',?,?,?)").run(JSON.stringify(snapshot), JSON.stringify(preview), snapshot.generatedAt);
+    const originalBucket = env.R2_BUCKET_NAME;
+    env.R2_BUCKET_NAME = "classdesk-test-submissions";
+    try {
+      const before = sqlite.prepare("SELECT total_changes() AS count").get()!.count;
+      for (const token of ["owner", "teacher"]) {
+        const response = await request(token);
+        expect(response.status).toBe(200);
+        const body = await response.json() as CompletionData & { sourceCapturedAt: string };
+        expect(body.students).toEqual(snapshot.students);
+        expect(body.assignments).toEqual(snapshot.assignments);
+        expect(body.sourceCapturedAt).toBe(snapshot.generatedAt);
+        expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+        expect(statements.join(" ")).not.toMatch(/FROM assignment_targets|FROM assignments|FROM submissions/);
+      }
+      const body = await (await request("classdesk-preview")).json() as CompletionData;
+      expect(body.students[0].studentId).toBe("preview-student-1");
+      expect(body.assignments[0].targets[0].studentId).toBe(body.students[0].studentId);
+      expect(JSON.stringify(body)).not.toContain("复制学生甲");
+      expect((await request("student")).status).toBe(403);
+      expect((await request("leader")).status).toBe(403);
+      expect((await request()).status).toBe(401);
+      expect(sqlite.prepare("SELECT total_changes() AS count").get()!.count).toBe(before);
+      env.R2_BUCKET_NAME = "classdesk-submissions";
+      const original = await (await request("owner")).json() as CompletionData;
+      expect(original.students.map(s => s.studentId)).toEqual(["s1", "s2"]);
+      expect(statements.join(" ")).not.toContain("student_completion_snapshot");
+    } finally {
+      env.R2_BUCKET_NAME = originalBucket;
+      sqlite.exec("DROP TABLE student_completion_snapshot");
+    }
+  });
+  it("keeps existing TEST statistics when no snapshot has been imported", async () => {
+    const originalBucket = env.R2_BUCKET_NAME;
+    env.R2_BUCKET_NAME = "classdesk-test-submissions";
+    try {
+      const body = await (await request("owner")).json() as CompletionData;
+      expect(body.students.map(s => s.studentId)).toEqual(["s1", "s2"]);
+    } finally { env.R2_BUCKET_NAME = originalBucket; }
+  });
 });

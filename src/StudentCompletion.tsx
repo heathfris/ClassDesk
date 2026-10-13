@@ -135,6 +135,7 @@ export default function StudentCompletion() {
       <div><p className="section-index">STUDENT COMPLETION</p><h2>从任务到每个人的完成情况</h2><p className="muted">按已发布任务统计，任务结束后保留结果。重交只算一份。</p></div>
       <button type="button" className="secondary" disabled={loading} onClick={() => setReload((n) => n + 1)}>{loading ? "刷新中…" : "刷新数据"}</button>
     </section>
+    {data.sourceCapturedAt && <p className="completion-hint">正式数据快照 · 复制于 {timeLabel(data.sourceCapturedAt)}（北京时间），不会自动同步。</p>}
     {error && <p className="error" role="alert">{error}（当前显示上次读取结果）</p>}
     <div className="completion-summary">
       <div><span>已交 / 应交</span><strong>{totals.submitted}<small> / {totals.expected}</small></strong><p>{students.length} 位学生 · {taskList.length} 个任务</p></div>
