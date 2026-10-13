@@ -10,7 +10,7 @@ ClassDesk 是潍坊学院 2023 级数字媒体技术班的单班级工作台，�
 
 - 远端主线是 `origin/main`；开始工作前检查 Git 状态、当前提交和远端是否有新提交。
 - 当前发布版本为 `v0.3.4`，新增考勤码签到，管理员创建时选择定位或考勤码；学生输入系统生成的 10–99 两位码，无需定位。定位最多等待 15 秒并按报告精度选最佳位置，较高精度且在范围内时提前提交。上传上限 200 MiB，任务移入回收站后保留 36 小时。主线、两端实际部署及验收边界以 `HANDOFF.md` 最新章节为准。
-- 考勤码需要唯一新迁移 `0018_attendance_code.sql`，应用状态以 `HANDOFF.md` 最新发布回执为准。预览账号保持 `is_active=0`，只有新版认证显式接纳保留 ID，禁止手动启用。`0009` 已修正已有数据下的外键失败并完成迁移，不得为同步版本重跑旧迁移、重建数据库或复制测试数据。
+- 正式与 TEST D1 已应用至 `0018_attendance_code.sql`。预览账号保持 `is_active=0`，只有新版认证显式接纳保留 ID，禁止手动启用。`0009` 已修正已有数据下的外键失败并完成迁移，不得为同步版本重跑旧迁移、重建数据库或复制测试数据。
 - 现役架构为 Cloudflare Worker + Static Assets + D1 + 私有 R2 + Cron + 反馈 Queue；正式域名为 `classdesk.date`，`workers.dev` 是回退入口。TEST 为 `test.classdesk.date`，使用独立 Worker/D1/R2/Queue。
 - 腾讯云方向已中止；`codex/archive/tencent-cloudbase-migration` 仅作历史归档，不得合并、覆盖或删除，除非用户明确授权。
 - 业务规则以当前 worktree 的 `docs/requirements.md`、`docs/architecture.md` 为准。
