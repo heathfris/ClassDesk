@@ -1,7 +1,7 @@
 // Fail closed: new APIs need an explicit decision before preview accounts can access them.
 const PREVIEW_READ_PATHS = new Set([
   "/api/auth/me", "/api/students", "/api/assignment-options", "/api/assignment-submissions",
-  "/api/assignments", "/api/attendance", "/api/completion-ledger",
+  "/api/assignments", "/api/attendance", "/api/completion-ledger", "/api/student-completion",
 ]);
 
 export function previewRequestAllowed(request: Request): boolean {
