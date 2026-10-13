@@ -17,9 +17,18 @@ const timeLabel = (value: string) => new Intl.DateTimeFormat("zh-CN", {
 function TrendChart({ days, metric, style, selectedDate, onSelect }: {
   days: CompletionDay[]; metric: Metric; style: ChartStyle; selectedDate: string; onSelect: (date: string) => void;
 }) {
+  const chartRef = useRef<SVGSVGElement>(null);
+  const [width, setWidth] = useState(800);
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (!chart || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(([entry]) => setWidth(Math.max(660, Math.round(entry.contentRect.width))));
+    observer.observe(chart);
+    return () => observer.disconnect();
+  }, []);
   const values = days.map((day) => metric === "people" ? day.people.length : metric === "rate" ? (day.rate === null ? null : day.rate * 100) : day.submitted);
   const max = metric === "rate" ? 100 : Math.max(4, Math.ceil(values.reduce<number>((largest, value) => Math.max(largest, value ?? 0), 0) / 4) * 4);
-  const x = (i: number) => 60 + (days.length === 1 ? 340 : i * 680 / Math.max(1, days.length - 1));
+  const x = (i: number) => 42 + (days.length === 1 ? (width - 64) / 2 : i * (width - 64) / Math.max(1, days.length - 1));
   const y = (value: number) => 218 - value / max * 180;
   const segments: string[] = [];
   let segment = "";
@@ -28,11 +37,10 @@ function TrendChart({ days, metric, style, selectedDate, onSelect }: {
     else segment += `${segment ? " L" : "M"}${x(i)},${y(value)}`;
   });
   if (segment) segments.push(segment);
-  return <svg className="completion-chart" viewBox="0 0 800 264" role="group" aria-label={`每日提交趋势：${style}`}>
-    <text x="8" y="17" className="completion-axis-label">{metricLabels[metric]}{metric === "rate" ? "（%）" : metric === "people" ? "（人）" : "（份）"}</text>
+  return <svg ref={chartRef} className="completion-chart" viewBox={`0 0 ${width} 264`} role="group" aria-label={`每日提交趋势：${style}`}>
     {[0, 1, 2, 3, 4].map((tick) => <g key={tick}>
-      <line x1="60" x2="740" y1={y(tick * max / 4)} y2={y(tick * max / 4)} className="completion-gridline" />
-      <text x="48" y={y(tick * max / 4) + 4} textAnchor="end" className="completion-axis-label">{tick * max / 4}</text>
+      <line x1="42" x2={width - 22} y1={y(tick * max / 4)} y2={y(tick * max / 4)} className="completion-gridline" />
+      <text x="28" y={y(tick * max / 4) + 4} textAnchor="end" className="completion-axis-label">{tick * max / 4}</text>
     </g>)}
     {style !== "柱状图" && segments.map((path, i) => <g key={i}>
       {style === "面积图" && <path d={`${path} L${path.split(" L").at(-1)!.split(",")[0].replace(/^M/, "")},218 L${path.slice(1).split(",")[0]},218 Z`} className="completion-chart-area" />}
@@ -40,20 +48,21 @@ function TrendChart({ days, metric, style, selectedDate, onSelect }: {
     </g>)}
     {days.map((day, i) => {
       const value = values[i];
+      const step = days.length === 1 ? width - 64 : (width - 64) / (days.length - 1);
       const label = `${day.date}：${metricLabels[metric]} ${value === null ? "无应交任务" : metric === "rate" ? percent(day.rate) : value}`;
       return <g key={day.date}>
-        {style === "柱状图" && value !== null && <rect x={x(i) - Math.min(12, 260 / days.length)} y={y(value)} width={Math.min(24, 520 / days.length)} height={218 - y(value)} className="completion-chart-bar" />}
+        {style === "柱状图" && value !== null && <rect x={x(i) - Math.min(9, step * .3)} y={y(value)} width={Math.min(18, step * .6)} height={218 - y(value)} className="completion-chart-bar" />}
         <g role="button" tabIndex={0} aria-label={label} aria-pressed={selectedDate === day.date}
           onClick={() => onSelect(day.date)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onSelect(day.date); } }}>
           <title>{label}{day.people.length ? `；${day.people.map((p) => p.name).join("、")}` : ""}</title>
-          <circle cx={x(i)} cy={y(value ?? 0)} r={selectedDate === day.date ? 7 : 5} className={value === null ? "completion-chart-empty" : "completion-chart-point"} />
-          <circle cx={x(i)} cy={y(value ?? 0)} r="11" fill="transparent" />
+          <line x1={x(i)} x2={x(i)} y1="28" y2="218" className="completion-chart-guide" />
+          <rect x={Math.max(32, x(i) - step / 2)} y="24" width={Math.min(width - 14, x(i) + step / 2) - Math.max(32, x(i) - step / 2)} height="208" fill="transparent" />
+          <circle cx={x(i)} cy={y(value ?? 0)} r="3.5" className={value === null ? "completion-chart-empty" : "completion-chart-point"} />
         </g>
         {(i === 0 || i === days.length - 1 || i % Math.max(1, Math.ceil(days.length / 6)) === 0) &&
           <text x={x(i)} y="246" textAnchor="middle" className="completion-axis-label">{day.date.slice(5).replace("-", "/")}</text>}
       </g>;
     })}
-    <text x="779" y="246" textAnchor="end" className="completion-axis-label">日期</text>
   </svg>;
 }
 
@@ -166,7 +175,7 @@ export default function StudentCompletion() {
       </section>}
     </section>
 
-    <section className="completion-panel">
+    <section className="completion-panel completion-trend">
       <div className="completion-section-heading"><h2>每日提交趋势</h2><div className="completion-chart-switch">{(["折线图", "柱状图", "面积图"] as ChartStyle[]).map((s) => <button type="button" key={s} aria-pressed={style === s} onClick={() => setStyle(s)}>{s}</button>)}</div></div>
       <div className="completion-filters">
         <label>日期依据<select aria-label="日期依据" value={axis} onChange={(e) => { setAxis(e.target.value as CompletionDateAxis); if (e.target.value === "submitted" && metric === "rate") setMetric("people"); setSelectedDate(""); }}><option value="submitted">最后提交日期</option><option value="published">任务发布日期</option></select></label>
@@ -176,7 +185,7 @@ export default function StudentCompletion() {
         {range === "custom" && <><label>趋势开始日期<input type="date" aria-label="趋势开始日期" value={customStart} max={customEnd || today} onChange={(e) => setCustomStart(e.target.value)} /></label><label>趋势结束日期<input type="date" aria-label="趋势结束日期" value={customEnd} min={customStart} max={today} onChange={(e) => setCustomEnd(e.target.value)} /></label></>}
       </div>
       <p className="completion-hint">{axis === "submitted" ? "按最后一次成功提交时间统计；重交会改变日期分布。同一学生同日交多份，人数只算一次。" : "按任务实际发布日期查看当前／最终完成情况；同一学生完成多份，人数去重、份数分别计算。"} 人员及布置日期沿用上方筛选。</p>
-      {days.length ? <><p className="completion-chart-range">{start} — {end} · 北京时间</p><div className="completion-chart-scroll"><TrendChart days={days} metric={metric} style={style} selectedDate={selected?.date ?? ""} onSelect={setSelectedDate} /></div>
+      {days.length ? <><div className="completion-chart-meta"><span>{metricLabels[metric]}{metric === "rate" ? "（%）" : metric === "people" ? "（人）" : "（份）"}</span><span>{start} — {end} · 北京时间</span></div><div className="completion-chart-scroll"><TrendChart days={days} metric={metric} style={style} selectedDate={selected?.date ?? ""} onSelect={setSelectedDate} /></div>
         {selected && <section className="completion-day-detail" role="region" aria-label="日期提交明细">
           <div className="completion-section-heading"><h3>{selected.date}</h3><span>{selected.people.length} 人 · {selected.submitted} 份{axis === "published" ? ` / 应交 ${selected.expected} 份` : ""}</span></div>
           {selected.entries.length ? <><div className="completion-name-list">{selected.people.map((p) => <button type="button" className="completion-name" key={p.studentId} onClick={() => setStudentDetail({ id: p.studentId, kind: "共计" })}>{p.name}</button>)}</div><p className="completion-hint">{selected.entries.map((entry) => `${entry.name}：${entry.title}`).join("；")}</p></> : <p className="completion-empty">该日期暂无提交记录</p>}
