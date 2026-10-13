@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import StudentCompletion from "./StudentCompletion";
-import type { CompletionData } from "./completionStatistics";
+import type { CompletionAssignment, CompletionData } from "./completionStatistics";
 
 const data: CompletionData = {
   generatedAt: "2026-10-13T04:00:00Z",
@@ -25,6 +25,34 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 function mockData(body = data) { vi.stubGlobal("fetch", vi.fn(async () => Response.json(body))); }
 
 describe("StudentCompletion", () => {
+  it("includes ledger history in counts, lists and recorded-date trends without inventing timestamps", async () => {
+    const history: CompletionAssignment = { id: "ledger-9-7", title: "9.7作业", kind: "作业", source: "ledger", status: "historical", assignedOn: "2026-09-07", publishedAt: null, dueAt: null, deletedAt: null,
+      targets: [{ studentId: "s1", name: "学生甲", groupNumber: 1, submittedAt: null, ledgerSubmitted: true }] };
+    mockData({ ...data, assignments: [history, ...data.assignments] }); render(<StudentCompletion />);
+    const statistics = await screen.findByRole("table", { name: "学生完成统计" });
+    expect(within(statistics).getByRole("button", { name: "查看学生甲共计详情" }).textContent).toBe("2/3");
+    expect((screen.getByLabelText("日期依据") as HTMLSelectElement).value).toBe("recorded");
+    expect(screen.getByRole("button", { name: "2026-09-07：提交人数 1" })).not.toBeNull();
+    const results = screen.getByRole("table", { name: "任务提交结果" });
+    const rows = within(results).getAllByRole("row").slice(1);
+    expect(rows.at(-1)!.textContent).toContain("9.7作业台账历史作业2026-09-07");
+    expect(rows.at(-1)!.textContent).toContain("1/1");
+    fireEvent.click(screen.getByRole("button", { name: "查看学生甲共计详情" }));
+    const details = screen.getByRole("region", { name: "学生甲任务明细" });
+    const historyRow = within(details).getAllByRole("row").at(-1)!;
+    expect(historyRow.textContent).toContain("台账已交");
+    expect(historyRow.textContent).toContain("未记录");
+    expect(historyRow.querySelectorAll("td")[4].textContent).toBe("—");
+    fireEvent.click(within(details).getByRole("button", { name: "9.7作业" }));
+    const roster = screen.getByRole("region", { name: "9.7作业提交名单" });
+    expect(within(roster).getByText("已交（1 人）")).not.toBeNull();
+    expect(within(roster).getByText("学生甲")).not.toBeNull();
+    fireEvent.change(screen.getByLabelText("日期依据"), { target: { value: "submitted" } });
+    fireEvent.change(screen.getByLabelText("趋势日期范围"), { target: { value: "custom" } });
+    fireEvent.change(screen.getByLabelText("趋势开始日期"), { target: { value: "2026-09-07" } });
+    fireEvent.change(screen.getByLabelText("趋势结束日期"), { target: { value: "2026-09-07" } });
+    expect(screen.getByRole("button", { name: "2026-09-07：提交人数 0" })).not.toBeNull();
+  });
   it("shows classified counts and drills into a student's historical tasks", async () => {
     mockData(); render(<StudentCompletion />);
     const table = await screen.findByRole("table", { name: "学生完成统计" });

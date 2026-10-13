@@ -139,9 +139,11 @@ describe("student completion read API", () => {
   });
   it("serves a TEST-only read snapshot to admins and its sanitized copy to preview", async () => {
     sqlite.exec(readFileSync(new NodeURL("./test-snapshot.sql", import.meta.url), "utf8"));
-    const snapshot = { students: [{ studentId: "snapshot-student-1", name: "复制学生甲", groupNumber: 1, attendanceOrder: 1, defaultExpected: true }],
+    const snapshot: CompletionData = { students: [{ studentId: "snapshot-student-1", name: "复制学生甲", groupNumber: 1, attendanceOrder: 1, defaultExpected: true }],
       assignments: [{ id: "snapshot-task-1", title: "复制学生甲的任务", kind: "作业", status: "trashed", assignedOn: "2026-10-01", publishedAt: "2026-10-01T01:00:00Z", dueAt: "2026-10-02T01:00:00Z", deletedAt: null,
-        targets: [{ studentId: "snapshot-student-1", name: "复制学生甲", groupNumber: 1, submittedAt: "2026-10-01T02:00:00Z" }] }], generatedAt: "2026-10-13T01:00:00Z" };
+        targets: [{ studentId: "snapshot-student-1", name: "复制学生甲", groupNumber: 1, submittedAt: "2026-10-01T02:00:00Z" }] },
+        { id: "ledger-2026-09-07", title: "9.7作业", kind: "作业", source: "ledger", status: "historical", assignedOn: "2026-09-07", publishedAt: null, dueAt: null, deletedAt: null,
+          targets: [{ studentId: "snapshot-student-1", name: "复制学生甲", groupNumber: 1, submittedAt: null, ledgerSubmitted: true }] }], generatedAt: "2026-10-13T01:00:00Z" };
     const preview = JSON.parse(JSON.stringify(snapshot).replaceAll("复制学生甲", "复****").replaceAll("snapshot-student-1", "preview-student-1"));
     sqlite.prepare("INSERT INTO student_completion_snapshot VALUES ('production',?,?,?)").run(JSON.stringify(snapshot), JSON.stringify(preview), snapshot.generatedAt);
     const originalBucket = env.R2_BUCKET_NAME;
@@ -162,6 +164,7 @@ describe("student completion read API", () => {
       expect(body.students[0].studentId).toBe("preview-student-1");
       expect(body.assignments[0].targets[0].studentId).toBe(body.students[0].studentId);
       expect(JSON.stringify(body)).not.toContain("复制学生甲");
+      expect(body.assignments[1]).toMatchObject({ source: "ledger", publishedAt: null, dueAt: null, targets: [{ studentId: "preview-student-1", name: "复****", submittedAt: null, ledgerSubmitted: true }] });
       expect((await request("student")).status).toBe(403);
       expect((await request("leader")).status).toBe(403);
       expect((await request()).status).toBe(401);

@@ -2,18 +2,18 @@ export type CompletionKind = "练习" | "作业" | "测试";
 export const COMPLETION_KINDS: CompletionKind[] = ["作业", "练习", "测试"];
 export const MAX_COMPLETION_DAYS = 366;
 export interface CompletionStudent { studentId: string; name: string; groupNumber: number; attendanceOrder: number; defaultExpected: boolean }
-export interface CompletionTarget { studentId: string; name: string; groupNumber: number; submittedAt: string | null }
+export interface CompletionTarget { studentId: string; name: string; groupNumber: number; submittedAt: string | null; ledgerSubmitted?: boolean }
 export interface CompletionAssignment {
-  id: string; title: string; kind: CompletionKind; status: "published" | "trashed"; assignedOn: string; publishedAt: string;
-  dueAt: string; deletedAt: string | null; targets: CompletionTarget[];
+  id: string; title: string; kind: CompletionKind; status: "published" | "trashed" | "historical"; assignedOn: string; publishedAt: string | null;
+  dueAt: string | null; deletedAt: string | null; targets: CompletionTarget[]; source?: "ledger";
 }
-export interface CompletionData { students: CompletionStudent[]; assignments: CompletionAssignment[]; generatedAt: string; sourceCapturedAt?: string }
+export interface CompletionData { students: CompletionStudent[]; assignments: CompletionAssignment[]; generatedAt: string; sourceCapturedAt?: string; historyCapturedAt?: string }
 export interface CompletionCount { submitted: number; expected: number }
 export interface StudentSummary extends CompletionStudent {
   作业: CompletionCount; 练习: CompletionCount; 测试: CompletionCount;
   total: CompletionCount; overdue: number; pending: number; rate: number | null;
 }
-export type CompletionDateAxis = "submitted" | "published";
+export type CompletionDateAxis = "submitted" | "published" | "recorded";
 export interface TrendEntry { studentId: string; name: string; assignmentId: string; title: string; kind: CompletionKind }
 export interface CompletionDay {
   date: string; people: Array<{ studentId: string; name: string }>; entries: TrendEntry[];
@@ -25,7 +25,19 @@ export function completionBeijingDay(value: string): string {
 }
 
 export function completionTaskEnded(assignment: CompletionAssignment, now: string): boolean {
-  return assignment.status === "trashed" || assignment.deletedAt !== null || Date.parse(assignment.dueAt) <= Date.parse(now);
+  return assignment.source === "ledger" || assignment.status === "trashed" || assignment.deletedAt !== null
+    || (assignment.dueAt !== null && Date.parse(assignment.dueAt) <= Date.parse(now));
+}
+
+export function completionTargetSubmitted(target: CompletionTarget): boolean {
+  return Boolean(target.submittedAt) || target.ledgerSubmitted === true;
+}
+
+export function completionTrendDate(assignment: CompletionAssignment, target: CompletionTarget, axis: CompletionDateAxis): string | null {
+  if (axis === "recorded") return assignment.assignedOn;
+  if (assignment.source === "ledger") return null;
+  const timestamp = axis === "published" ? assignment.publishedAt : target.submittedAt;
+  return timestamp ? completionBeijingDay(timestamp) : null;
 }
 
 export function selectCompletionStudents(data: CompletionData, includeHistory: boolean): CompletionStudent[] {
@@ -45,7 +57,7 @@ export function buildStudentSummaries(assignments: CompletionAssignment[], stude
     if (!row) continue;
     row[assignment.kind].expected++;
     row.total.expected++;
-    if (target.submittedAt) {
+    if (completionTargetSubmitted(target)) {
       row[assignment.kind].submitted++;
       row.total.submitted++;
     } else if (completionTaskEnded(assignment, now)) row.overdue++;
@@ -70,12 +82,11 @@ export function buildCompletionTrend(assignments: CompletionAssignment[], studen
   for (const assignment of assignments) for (const target of assignment.targets) {
     const student = visible.get(target.studentId);
     if (!student) continue;
-    const date = axis === "published" ? completionBeijingDay(assignment.publishedAt)
-      : target.submittedAt ? completionBeijingDay(target.submittedAt) : null;
+    const date = completionTrendDate(assignment, target, axis);
     const day = date ? byDay.get(date) : undefined;
     if (!day) continue;
-    if (axis === "published") day.expected++;
-    if (target.submittedAt) {
+    if (axis !== "submitted") day.expected++;
+    if (completionTargetSubmitted(target)) {
       day.submitted++;
       day.entries.push({ studentId: student.studentId, name: student.name,
         assignmentId: assignment.id, title: assignment.title, kind: assignment.kind });

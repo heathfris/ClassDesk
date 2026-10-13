@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildStudentSummaries, buildCompletionTrend, selectCompletionStudents, type CompletionData } from "./completionStatistics";
+import { buildStudentSummaries, buildCompletionTrend, selectCompletionStudents, type CompletionAssignment, type CompletionData } from "./completionStatistics";
 
 const data: CompletionData = {
   generatedAt: "2026-10-13T04:00:00.000Z",
@@ -49,6 +49,21 @@ describe("student completion summaries", () => {
 });
 
 describe("completion date trends", () => {
+  it("counts ledger marks while keeping unknown submission dates out of actual-time trends", () => {
+    const history: CompletionAssignment = { id: "history", title: "9.7作业", kind: "作业", source: "ledger", status: "historical", assignedOn: "2026-09-07", publishedAt: null, dueAt: null, deletedAt: null, targets: [
+      { studentId: "s1", name: "学生甲", groupNumber: 1, submittedAt: null, ledgerSubmitted: true },
+      { studentId: "s2", name: "学生乙", groupNumber: 2, submittedAt: null, ledgerSubmitted: false },
+    ] };
+    const rows = buildStudentSummaries([history], data.students, data.generatedAt);
+    expect(rows[0]).toMatchObject({ total: { submitted: 1, expected: 1 }, pending: 0, overdue: 0 });
+    expect(rows[1]).toMatchObject({ total: { submitted: 0, expected: 1 }, pending: 0, overdue: 1 });
+    const days = buildCompletionTrend([history, { ...history, id: "practice", kind: "练习" }], data.students, "recorded", "2026-09-07", "2026-09-07");
+    expect(days[0]).toMatchObject({ submitted: 2, expected: 4, rate: .5 });
+    expect(days[0].people).toEqual([{ studentId: "s1", name: "学生甲" }]);
+    for (const axis of ["submitted", "published"] as const) {
+      expect(buildCompletionTrend([history], data.students, axis, "2026-09-07", "2026-09-07")[0]).toMatchObject({ submitted: 0, expected: 0 });
+    }
+  });
   it("uses Beijing last-submission date, deduplicates people and fills zero days", () => {
     const days = buildCompletionTrend(data.assignments, data.students, "submitted", "2026-10-10", "2026-10-12");
     expect(days.map((d) => [d.date, d.people.length, d.submitted])).toEqual([
