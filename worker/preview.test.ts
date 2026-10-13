@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { handleRequest } from "./index";
 import { hashInitialPassword } from "./auth/password";
 import { hashSessionToken } from "./auth/session";
+import { previewResponse } from "./preview";
 
 describe("read-only preview account", () => {
   const sqlite = new DatabaseSync(":memory:");
@@ -71,6 +72,11 @@ describe("read-only preview account", () => {
     env = { DB: db, SUBMISSIONS: {} as R2Bucket } as Env;
   });
   afterAll(() => sqlite.close());
+
+  it("removes attendance code fields from nested preview JSON", async () => {
+    const response = await previewResponse(Response.json({ session: { mode: "code", checkInCode: "42", checkin_code: "42" } }), env.DB);
+    expect(await response.json()).toEqual({ session: { mode: "code" } });
+  });
 
   it("provisions the reserved preview identity through the migration", () => {
     expect(provisioned).toBe(true);

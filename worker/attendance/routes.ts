@@ -2,6 +2,7 @@ import { auditStatement } from "../auth/routes";
 import { getCurrentAccount, requireRole, type CurrentAccount } from "../auth/current-user";
 import { errorResponse, HttpError, readJsonObject, requireSameOrigin } from "../http";
 import { completeExpiredAttendance } from "./completion";
+import { generateAttendanceCode, verifyAttendanceCode } from "./code";
 import {
   CHECKIN_RADIUS_METERS,
   isAttendanceExcluded,
@@ -19,7 +20,8 @@ interface SessionRow {
   status: "open" | "completed";
   completed_at: string | null;
   completed_by: string | null;
-  mode?: "manual" | "geolocation";
+  mode?: "manual" | "geolocation" | "code";
+  checkin_code?: string | null;
   checkin_opens_at?: string | null;
   checkin_closes_at?: string | null;
   checkin_center_latitude?: number | null;
@@ -42,7 +44,7 @@ interface RecordRow {
   student_id: string;
   status: AttendanceStatus;
   marked_at: string;
-  checkin_source?: "system" | "manual" | "geolocation";
+  checkin_source?: "system" | "manual" | "geolocation" | "code";
   location_accuracy_bucket?: "high" | "acceptable" | null;
 }
 
@@ -70,7 +72,7 @@ function readPeriod(value: unknown): AttendancePeriod {
   throw new HttpError(400, "考勤时段无效");
 }
 
-function sessionJson(row: SessionRow | null) {
+function sessionJson(row: SessionRow | null, readOnly = false) {
   if (!row) return null;
   return {
     id: row.id,
@@ -80,6 +82,7 @@ function sessionJson(row: SessionRow | null) {
     completedAt: row.completed_at,
     completedBy: row.completed_by,
     mode: row.mode ?? "manual",
+    ...(!readOnly && row.mode === "code" ? { checkInCode: row.checkin_code } : {}),
     checkInOpensAt: row.checkin_opens_at ?? null,
     checkInClosesAt: row.checkin_closes_at ?? null,
     centerLatitude: row.checkin_center_latitude ?? null,
@@ -93,7 +96,7 @@ async function findSession(db: D1Database, date: string, period: AttendancePerio
   return db.prepare(
     `SELECT id, attendance_date, period, status, completed_at, completed_by,
             mode, checkin_opens_at, checkin_closes_at, checkin_center_latitude,
-            checkin_center_longitude, checkin_center_label, checkin_radius_m
+            checkin_center_longitude, checkin_center_label, checkin_radius_m, checkin_code
      FROM attendance_sessions WHERE attendance_date = ?1 AND period = ?2`,
   ).bind(date, period).first<SessionRow>();
 }
@@ -125,13 +128,13 @@ async function attendanceRecords(db: D1Database, sessionId: string): Promise<Rec
   return results;
 }
 
-async function readAttendance(db: D1Database, date: string, period: AttendancePeriod): Promise<Response> {
+async function readAttendance(db: D1Database, date: string, period: AttendancePeriod, readOnly = false): Promise<Response> {
   const session = await findSession(db, date, period);
   if (!session) throw new HttpError(404, "该考勤场次尚未创建");
   const [students, records] = await Promise.all([activeStudents(db, date), attendanceRecords(db, session.id)]);
   const recordByStudent = new Map(records.map((record) => [record.student_id, record]));
   return Response.json({
-    session: sessionJson(session),
+    session: sessionJson(session, readOnly),
     students: students.map((student) => {
       const excluded = isAttendanceExcluded({ examPreparation: student.exam_preparation === 1 }, date);
       const record = excluded ? undefined : recordByStudent.get(student.id);
@@ -155,28 +158,30 @@ async function createAttendanceSession(db: D1Database, account: CurrentAccount, 
   const date = readDate(body.date);
   const period = readPeriod(body.period);
   const mode = body.mode === undefined ? "manual" : body.mode;
-  if (mode !== "manual" && mode !== "geolocation") throw new HttpError(400, "考勤模式无效");
+  if (mode !== "manual" && mode !== "geolocation" && mode !== "code") throw new HttpError(400, "考勤模式无效");
+  const existing = await findSession(db, date, period);
+  if (existing && (existing.mode ?? "manual") === mode) return Response.json({ session: sessionJson(existing) });
+  if (existing && existing.mode !== "manual") throw new HttpError(409, "本场已发布签到，不能更换签到方式");
   let opensAt: string | null = null;
   let closesAt: string | null = null;
   let centerLatitude: number | null = null;
   let centerLongitude: number | null = null;
   let centerLabel: string | null = null;
-  if (mode === "geolocation") {
+  if (mode !== "manual") {
     opensAt = readDateTime(body.opensAt, "签到开放时间");
     closesAt = readDateTime(body.closesAt, "签到截止时间");
     if (Date.parse(closesAt) <= Date.parse(opensAt)) throw new HttpError(400, "签到截止时间必须晚于开放时间");
     if (beijingDate(new Date(opensAt)) !== date || beijingDate(new Date(closesAt)) !== date) {
       throw new HttpError(400, "签到开放和截止时间必须在考勤当天");
     }
+  }
+  if (mode === "geolocation") {
     centerLatitude = readCoordinate(body.centerLatitude, -90, 90);
     centerLongitude = readCoordinate(body.centerLongitude, -180, 180);
     centerLabel = typeof body.centerLabel === "string" ? body.centerLabel.trim().slice(0, 120) || "地图选点" : "地图选点";
   }
-  const existing = await findSession(db, date, period);
   if (existing) {
-    if (mode !== "geolocation" || existing.mode === "geolocation") {
-      return Response.json({ session: sessionJson(existing) });
-    }
+    if (mode !== "geolocation") throw new HttpError(409, "该时段已有手动点名，请继续使用本场点名");
     if (existing.status !== "open") throw new HttpError(409, "已完成的点名场次不能改为定位签到");
     const manualEdit = await db.prepare(
       `SELECT id FROM audit_events
@@ -222,33 +227,36 @@ async function createAttendanceSession(db: D1Database, account: CurrentAccount, 
 
   const now = new Date().toISOString();
   const id = crypto.randomUUID();
+  const checkInCode = mode === "code" ? generateAttendanceCode() : null;
   const statements: D1PreparedStatement[] = [db.prepare(
     `INSERT INTO attendance_sessions (
        id, attendance_date, period, status, created_at, updated_at, mode,
        checkin_opens_at, checkin_closes_at, checkin_center_latitude,
-       checkin_center_longitude, checkin_center_label, checkin_radius_m
-     ) VALUES (?1, ?2, ?3, 'open', ?4, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 75)`,
-  ).bind(id, date, period, now, mode, opensAt, closesAt, centerLatitude, centerLongitude, centerLabel)];
+       checkin_center_longitude, checkin_center_label, checkin_radius_m, checkin_code
+     ) VALUES (?1, ?2, ?3, 'open', ?4, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 75, ?11)
+     ON CONFLICT(attendance_date, period) DO NOTHING`,
+  ).bind(id, date, period, now, mode, opensAt, closesAt, centerLatitude, centerLongitude, centerLabel, checkInCode)];
+  statements.push(auditStatement(db, {
+    actorId: account.id, action: "attendance.session.create", targetType: "attendance_session",
+    targetId: id, result: "success", after: { date, period, mode },
+  }, true));
   for (const student of await activeStudents(db, date)) {
     if (isAttendanceExcluded({ examPreparation: student.exam_preparation === 1 }, date)) continue;
     statements.push(db.prepare(
       `INSERT INTO attendance_records (
          session_id, student_id, status, marked_by, marked_at, checkin_source
-       ) VALUES (?1, ?2, ?3, ?4, ?5, ?6)`,
-    ).bind(id, student.id, mode === "geolocation" ? "absent" : "present", mode === "geolocation" ? null : account.id, now, mode === "geolocation" ? "system" : "manual"));
+       ) SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE EXISTS (SELECT 1 FROM attendance_sessions WHERE id = ?1)`,
+    ).bind(id, student.id, mode !== "manual" ? "absent" : "present", mode !== "manual" ? null : account.id, now, mode !== "manual" ? "system" : "manual"));
   }
-  statements.push(auditStatement(db, {
-    actorId: account.id,
-    action: "attendance.session.create",
-    targetType: "attendance_session",
-    targetId: id,
-    result: "success",
-    after: { date, period, mode },
-  }));
-  await db.batch(statements);
+  const results = await db.batch(statements);
+  if (results[0]?.meta.changes === 0) {
+    const published = await findSession(db, date, period);
+    if (published?.mode !== mode) throw new HttpError(409, "本场已发布考勤，不能更换签到方式");
+    return Response.json({ session: sessionJson(published) });
+  }
   return Response.json({ session: sessionJson({
     id, attendance_date: date, period, status: "open", completed_at: null, completed_by: null,
-    mode, checkin_opens_at: opensAt, checkin_closes_at: closesAt,
+    mode, checkin_code: checkInCode, checkin_opens_at: opensAt, checkin_closes_at: closesAt,
     checkin_center_latitude: centerLatitude, checkin_center_longitude: centerLongitude,
     checkin_center_label: centerLabel,
     checkin_radius_m: CHECKIN_RADIUS_METERS,
@@ -296,7 +304,7 @@ async function studentCheckInTasks(db: D1Database, account: CurrentAccount): Pro
             mode, checkin_opens_at, checkin_closes_at, checkin_radius_m,
             checkin_center_latitude, checkin_center_longitude
      FROM attendance_sessions
-     WHERE attendance_date = ?1 AND mode = 'geolocation' AND status = 'open'
+     WHERE attendance_date = ?1 AND (mode = 'geolocation' OR mode = 'code') AND status = 'open'
        AND checkin_opens_at <= ?2 AND checkin_closes_at >= ?2
      ORDER BY checkin_opens_at LIMIT 2`,
   ).bind(date, nowIso).all<SessionRow>();
@@ -308,6 +316,7 @@ async function studentCheckInTasks(db: D1Database, account: CurrentAccount): Pro
     ).bind(session.id, student.id).first<RecordRow>();
     tasks.push({
       id: session.id,
+      mode: session.mode,
       date: session.attendance_date,
       period: session.period,
       opensAt: session.checkin_opens_at,
@@ -315,7 +324,7 @@ async function studentCheckInTasks(db: D1Database, account: CurrentAccount): Pro
       centerLatitude: session.checkin_center_latitude ?? null,
       centerLongitude: session.checkin_center_longitude ?? null,
       status: record?.status ?? "absent",
-      checkedIn: record?.checkin_source === "geolocation" && record.status === "present",
+      checkedIn: (record?.checkin_source === "geolocation" || record?.checkin_source === "code") && record.status === "present",
       markedAt: record?.marked_at ?? null,
       accuracyBucket: record?.location_accuracy_bucket ?? null,
     });
@@ -327,10 +336,10 @@ async function studentCheckIn(db: D1Database, account: CurrentAccount, sessionId
   const session = await db.prepare(
     `SELECT id, attendance_date, period, status, completed_at, completed_by,
             mode, checkin_opens_at, checkin_closes_at, checkin_center_latitude,
-            checkin_center_longitude, checkin_center_label, checkin_radius_m
+            checkin_center_longitude, checkin_center_label, checkin_radius_m, checkin_code
      FROM attendance_sessions WHERE id = ?1`,
   ).bind(sessionId).first<SessionRow>();
-  if (!session || session.mode !== "geolocation") throw new HttpError(404, "定位签到任务不存在");
+  if (!session || (session.mode !== "geolocation" && session.mode !== "code")) throw new HttpError(404, "签到任务不存在");
   const student = await studentProfile(db, account.id, session.attendance_date);
   if (!student || isAttendanceExcluded({ examPreparation: student.exam_preparation === 1 }, session.attendance_date)) {
     throw new HttpError(403, "当前账号不在本场考勤名单中");
@@ -339,7 +348,8 @@ async function studentCheckIn(db: D1Database, account: CurrentAccount, sessionId
     `SELECT student_id, status, marked_at, checkin_source, location_accuracy_bucket
      FROM attendance_records WHERE session_id = ?1 AND student_id = ?2`,
   ).bind(session.id, student.id).first<RecordRow>();
-  if (existing?.checkin_source === "geolocation" && existing.status === "present") {
+  if (session.mode === "code" && !existing) throw new HttpError(403, "当前账号不在本场考勤名单中");
+  if ((existing?.checkin_source === "geolocation" || existing?.checkin_source === "code") && existing.status === "present") {
     return Response.json({ checkedIn: true, alreadyCheckedIn: true, status: "present", markedAt: existing.marked_at, accuracyBucket: existing.location_accuracy_bucket });
   }
   if (existing?.checkin_source === "manual") throw new HttpError(409, "该场次考勤已由老师处理，请联系老师核对");
@@ -351,37 +361,49 @@ async function studentCheckIn(db: D1Database, account: CurrentAccount, sessionId
     || nowIso < session.checkin_opens_at || nowIso > session.checkin_closes_at) {
     throw new HttpError(409, "当前不在签到时间内");
   }
-  if (typeof session.checkin_center_latitude !== "number" || typeof session.checkin_center_longitude !== "number") {
-    throw new HttpError(409, "签到地点尚未配置，请联系老师");
+  let accuracyBucket: "high" | "acceptable" | null = null;
+  if (session.mode === "code") {
+    await verifyAttendanceCode(db, sessionId, student.id, session.checkin_code, body.code, now);
+  } else {
+    if (typeof session.checkin_center_latitude !== "number" || typeof session.checkin_center_longitude !== "number") {
+      throw new HttpError(409, "签到地点尚未配置，请联系老师");
+    }
+    const result = validateCheckInLocation({
+      latitude: body.latitude as number,
+      longitude: body.longitude as number,
+      accuracy: body.accuracy as number,
+    }, { latitude: session.checkin_center_latitude, longitude: session.checkin_center_longitude });
+    if (!result.accepted) {
+      throw new HttpError(422, result.reason === "outside_range"
+        ? `设备定位距签到中心约 ${Math.ceil(result.distanceMeters)} 米，超出 ${CHECKIN_RADIUS_METERS} 米签到范围（报告定位误差约 ${Math.ceil(body.accuracy as number)} 米）。请重新定位或联系老师核对。`
+        : "定位精度不足，请重试或联系老师核对");
+    }
+    accuracyBucket = result.accuracyBucket;
   }
-  const result = validateCheckInLocation({
-    latitude: body.latitude as number,
-    longitude: body.longitude as number,
-    accuracy: body.accuracy as number,
-  }, { latitude: session.checkin_center_latitude, longitude: session.checkin_center_longitude });
-  if (!result.accepted) {
-    throw new HttpError(422, result.reason === "outside_range"
-      ? `设备定位距签到中心约 ${Math.ceil(result.distanceMeters)} 米，超出 ${CHECKIN_RADIUS_METERS} 米签到范围（报告定位误差约 ${Math.ceil(body.accuracy as number)} 米）。请重新定位或联系老师核对。`
-      : "定位精度不足，请重试或联系老师核对");
-  }
+  const source = session.mode;
+  // The final write rechecks the window, lock and source in the same statement.
+  const writeGuard = `EXISTS (SELECT 1 FROM attendance_sessions WHERE id = ?1 AND status = 'open'
+    AND checkin_opens_at <= ?4 AND checkin_closes_at >= ?4)
+    AND (?6 != 'code' OR NOT EXISTS (SELECT 1 FROM attendance_code_attempts
+      WHERE session_id = ?1 AND student_id = ?2 AND locked_until > ?4))`;
 
   await db.batch([
     db.prepare(
       `INSERT INTO attendance_records (
          session_id, student_id, status, marked_by, marked_at, checkin_source, location_accuracy_bucket
-       ) VALUES (?1, ?2, 'present', ?3, ?4, 'geolocation', ?5)
+       ) SELECT ?1, ?2, 'present', ?3, ?4, ?6, ?5 WHERE ${writeGuard}
        ON CONFLICT (session_id, student_id) DO UPDATE SET
          status = 'present', marked_by = excluded.marked_by, marked_at = excluded.marked_at,
-         checkin_source = 'geolocation', location_accuracy_bucket = excluded.location_accuracy_bucket
+         checkin_source = excluded.checkin_source, location_accuracy_bucket = excluded.location_accuracy_bucket
        WHERE attendance_records.checkin_source = 'system' AND attendance_records.status = 'absent'`,
-    ).bind(session.id, student.id, account.id, nowIso, result.accuracyBucket),
+    ).bind(session.id, student.id, account.id, nowIso, accuracyBucket, source),
     auditStatement(db, {
       actorId: account.id,
-      action: "attendance.checkin.location",
+      action: source === "code" ? "attendance.checkin.code" : "attendance.checkin.location",
       targetType: "attendance_record",
       targetId: `${session.id}:${student.id}`,
       result: "success",
-      after: { status: "present", checkInSource: "geolocation", accuracyBucket: result.accuracyBucket },
+      after: { status: "present", checkInSource: source, accuracyBucket },
       metadata: { date: session.attendance_date, period: session.period },
     }, true),
   ]);
@@ -389,7 +411,12 @@ async function studentCheckIn(db: D1Database, account: CurrentAccount, sessionId
     `SELECT student_id, status, marked_at, checkin_source, location_accuracy_bucket
      FROM attendance_records WHERE session_id = ?1 AND student_id = ?2`,
   ).bind(session.id, student.id).first<RecordRow>();
-  if (saved?.checkin_source !== "geolocation" || saved.status !== "present") {
+  if (saved?.checkin_source !== source || saved.status !== "present") {
+    if (source === "code") {
+      const lock = await db.prepare("SELECT locked_until FROM attendance_code_attempts WHERE session_id = ?1 AND student_id = ?2")
+        .bind(sessionId, student.id).first<{ locked_until: string | null }>();
+      if (lock?.locked_until && lock.locked_until > nowIso) throw new HttpError(429, "考勤码错误次数过多，请 60 秒后重试");
+    }
     throw new HttpError(409, "该场次考勤已由老师处理，请联系老师核对");
   }
   return Response.json({ checkedIn: true, status: "present", markedAt: saved.marked_at, accuracyBucket: saved.location_accuracy_bucket });
@@ -482,6 +509,12 @@ async function deleteAttendance(db: D1Database, account: CurrentAccount, session
 }
 
 export async function handleAttendanceRoute(request: Request, env: Env): Promise<Response | null> {
+  const response = await attendanceRoute(request, env);
+  if (response) response.headers.set("Cache-Control", "private, no-store");
+  return response;
+}
+
+async function attendanceRoute(request: Request, env: Env): Promise<Response | null> {
   const url = new URL(request.url);
   const isMapConfig = url.pathname === "/api/attendance/map-config";
   const isAmapProxy = url.pathname.startsWith("/_AMapService/");
@@ -583,7 +616,7 @@ export async function handleAttendanceRoute(request: Request, env: Env): Promise
       })) });
     }
     if (isCollection && request.method === "GET") {
-      return await readAttendance(env.DB, readDate(url.searchParams.get("date")), readPeriod(url.searchParams.get("period")));
+      return await readAttendance(env.DB, readDate(url.searchParams.get("date")), readPeriod(url.searchParams.get("period")), !!account.readOnly);
     }
     if (isSessions && request.method === "POST") return await createAttendanceSession(env.DB, account, await readJsonObject(request));
     if (match && request.method === "PUT") return await updateAttendance(env.DB, account, match[1], await readJsonObject(request));

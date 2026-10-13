@@ -4,6 +4,16 @@ import { version } from "../package.json";
 const releases = [
   {
     version,
+    date: "2026-10-13",
+    title: "新增考勤码签到",
+    changes: [
+      "管理员创建考勤时，可选择地理位置签到或考勤码签到。",
+      "系统自动生成两位考勤码，学生输入正确码即可签到，无需定位。",
+    ],
+    note: "两种方式均保留开放与截止时间，请在签到时间内完成。",
+  },
+  {
+    version: "0.3.3",
     date: "2026-10-12",
     title: "签到定位优化",
     changes: ["优化签到定位"],

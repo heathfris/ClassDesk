@@ -19,6 +19,51 @@ const task = {
 };
 
 describe("StudentAttendance", () => {
+  it.each([true, false])("submits a two-digit code with Enter without location (available: %s)", async (locationAvailable) => {
+    const watchPosition = vi.fn();
+    Object.defineProperty(navigator, "geolocation", { configurable: true, value: locationAvailable ? { watchPosition, clearWatch: vi.fn() } : undefined });
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => init?.method === "POST"
+      ? Response.json({ checkedIn: true, markedAt: "2026-10-13T00:15:00.000Z" }) : Response.json({ tasks: [{ ...task, mode: "code" }] }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<StudentAttendance />);
+    const input = await screen.findByLabelText("考勤码");
+    expect(input.getAttribute("inputmode")).toBe("numeric");
+    expect(input.getAttribute("maxlength")).toBe("2");
+    fireEvent.change(input, { target: { value: "42" } });
+    fireEvent.submit(input.closest("form")!);
+    expect(await screen.findByText(/已签到/)).not.toBeNull();
+    expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body))).toEqual({ code: "42" });
+    expect(watchPosition).not.toHaveBeenCalled();
+    expect(screen.queryByText(/定位误差|教学楼中心|允许浏览器/)).toBeNull();
+  });
+  it("disables code submission while sending and never posts twice", async () => {
+    let resolve!: (response: Response) => void;
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => init?.method === "POST"
+      ? new Promise<Response>((done) => { resolve = done; }) : Response.json({ tasks: [{ ...task, mode: "code" }] }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<StudentAttendance />);
+    const input = await screen.findByLabelText("考勤码");
+    fireEvent.change(input, { target: { value: "42" } });
+    fireEvent.submit(input.closest("form")!);
+    fireEvent.submit(input.closest("form")!);
+    expect(screen.getByRole("button", { name: "正在签到…" })).toHaveProperty("disabled", true);
+    expect(input).toHaveProperty("disabled", true);
+    expect(fetchMock.mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(1);
+    await act(async () => resolve(Response.json({ checkedIn: true, markedAt: "2026-10-13T00:15:00.000Z" })));
+    expect(screen.queryByText(/已签到/)).not.toBeNull();
+  });
+  it("keeps the entered code and shows an inline server error when location is unavailable", async () => {
+    Object.defineProperty(navigator, "geolocation", { configurable: true, value: undefined });
+    vi.stubGlobal("fetch", vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => init?.method === "POST"
+      ? Response.json({ error: "考勤码不正确，请重新输入" }, { status: 422 }) : Response.json({ tasks: [{ ...task, mode: "code" }] })));
+    render(<StudentAttendance />);
+    const input = await screen.findByLabelText("考勤码");
+    fireEvent.change(input, { target: { value: "43" } });
+    fireEvent.click(screen.getByRole("button", { name: "确认签到" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("考勤码不正确，请重新输入");
+    expect(input).toHaveProperty("value", "43");
+    expect(input.getAttribute("aria-describedby")).toBe(screen.getByRole("alert").id);
+  });
   it("waits for refinement and submits only once after a precise in-range fix", async () => {
     let onPosition!: PositionCallback;
     const clearWatch = vi.fn();
