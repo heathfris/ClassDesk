@@ -4,6 +4,7 @@ import { previewRequestAllowed, previewResponse } from "./preview";
 import { errorResponse } from "./http";
 import { cleanupExpiredAssignments, handleAssignmentRoute } from "./assignments/routes";
 import { handleStudentRoute } from "./students/routes";
+import { handleStudentCompletionRoute } from "./student-completion/routes";
 import { cleanupExpiredSubmissions, handleSubmissionRoute } from "./submissions/routes";
 import { handleAttendanceRoute } from "./attendance/routes";
 import { completeExpiredAttendance } from "./attendance/completion";
@@ -63,6 +64,8 @@ async function dispatchRequest(
     if (studentResponse) {
       return studentResponse;
     }
+    const studentCompletionResponse = await handleStudentCompletionRoute(request, env);
+    if (studentCompletionResponse) return studentCompletionResponse;
     const attendanceResponse = await handleAttendanceRoute(request, env);
     if (attendanceResponse) {
       return attendanceResponse;

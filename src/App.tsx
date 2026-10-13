@@ -5,6 +5,7 @@ import { version } from "../package.json";
 import Assignments from "./Assignments";
 import Attendance from "./Attendance";
 import CompletionLedger from "./CompletionLedger";
+import StudentCompletion from "./StudentCompletion";
 import GroupSubmissions from "./GroupSubmissions";
 import StudentManagement from "./StudentManagement";
 import StudentAttendance from "./StudentAttendance";
@@ -26,7 +27,7 @@ type Account = {
   readOnly?: boolean;
 };
 
-type WorkspaceView = "practice" | "homework" | "test" | "studentAttendance" | "group" | "tasks" | "submissions" | "attendance" | "ledger" | "students";
+type WorkspaceView = "practice" | "homework" | "test" | "studentAttendance" | "group" | "tasks" | "submissions" | "attendance" | "completion" | "ledger" | "students";
 
 interface NavigationItem {
   id: WorkspaceView | string;
@@ -147,6 +148,7 @@ function Dashboard({ account, onLogout, logoutError }: { account: Account; onLog
     { id: "submissions", label: "提交情况", enabled: true },
     { id: "attendance", label: "今日考勤", enabled: true },
     { id: "leave", label: "请假记录", enabled: false },
+    { id: "completion", label: "学生完成详情", enabled: true },
     { id: "ledger", label: "完成率台账", enabled: true },
     { id: "students", label: "学生管理", enabled: true },
     ...(account.role === "owner" ? [
@@ -201,6 +203,7 @@ function Dashboard({ account, onLogout, logoutError }: { account: Account; onLog
         {isAdmin && view === "submissions" && <SubmissionStatus readOnly={readOnly} />}
         {isAdmin && view === "attendance" && <Attendance readOnly={readOnly} />}
         {isAdmin && view === "ledger" && <CompletionLedger readOnly={readOnly} />}
+        {isAdmin && view === "completion" && <StudentCompletion />}
         {isAdmin && view === "students" && <StudentManagement readOnly={readOnly} />}
       </section>
       {changingPassword && <ChangePassword onClose={() => setChangingPassword(false)} />}

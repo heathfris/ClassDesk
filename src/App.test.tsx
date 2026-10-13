@@ -44,6 +44,9 @@ function mockApi(initialAccount: TestAccount | null, logoutFails = false, assign
       if (url.endsWith("/api/assignment-options")) {
         return Response.json({ students: [] });
       }
+      if (url.endsWith("/api/student-completion")) {
+        return Response.json({ students: [], assignments: [], generatedAt: "2026-10-13T04:00:00Z" });
+      }
       if (url.endsWith("/api/group-submissions")) {
         return Response.json({
           groupNumber: 1,
@@ -176,6 +179,21 @@ describe("ClassDesk role-aware shell", () => {
     expect(screen.getByText("今日考勤")).not.toBeNull();
     expect(screen.queryByText("操作日志")).toBeNull();
     expect(screen.queryByText("批量导出")).toBeNull();
+  });
+
+  it.each(["owner", "teacher"] as const)("opens student completion for %s", async (role) => {
+    mockApi({ id: "completion-admin", role, identifier: "admin@test", displayName: "合成管理员" });
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "学生完成详情" }));
+    expect(await screen.findByRole("heading", { name: "学生完成详情" })).not.toBeNull();
+    expect(await screen.findByText("暂无已发布任务记录")).not.toBeNull();
+  });
+
+  it("does not show student completion to group leaders", async () => {
+    mockApi({ id: "completion-student", role: "student", identifier: "20990001", displayName: "合成组长", isGroupLeader: true });
+    render(<App />);
+    await screen.findByRole("button", { name: "考勤签到" });
+    expect(screen.queryByRole("button", { name: "学生完成详情" })).toBeNull();
   });
 
   it("shows the self-service attendance entry to students", async () => {
