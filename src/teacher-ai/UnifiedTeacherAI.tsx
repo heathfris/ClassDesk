@@ -10,6 +10,7 @@ type Plan = {
   choices: { code: string; label: string; date?: string }[];
   steps: { id: string; label: string; tool: string; status: string; result?: unknown; params?: Params }[];
   confirmation?: { token: string; digest: string; expiresAt: string; summary: string; impact: string };
+  messages?: { generation: number; text: string }[]; receipt?: { committed: boolean };
   export?: ExportCard; summary?: Record<string, unknown>;
   missing?: { title: string; expected: number; submitted: number; rows: { code: string; name: string; groupNumber: number }[]; detailUnavailable?: boolean };
   error?: string; modelCalls: number; tokens: number; activeMs: number;
@@ -31,7 +32,7 @@ function MissingFields({ plan, busy, onEdit, onSubmit }: { plan: Plan; busy: boo
   const ready = needs.every(key => key === 'period' ? params.period !== undefined : !!params[key as keyof Params]);
   return <form className="daily-input" onSubmit={event => { event.preventDefault(); if (ready) onSubmit(params); }}>
     <h4>补充必要信息</h4>
-    <p className="muted">所有日期与时间按北京时间（Asia/Shanghai）。也可以在上方直接补充描述。</p>
+    <p className="muted">所有日期与时间按北京时间（Asia/Shanghai）。也可以在下方直接补充描述。</p>
     <div className="teacher-ai-fields">
       {needs.includes('objectCode') && <label>选择任务<select required disabled={busy} value={params.objectCode ?? ''} onChange={event => change('objectCode', event.target.value)}><option value="">请选择明确任务</option>{plan.choices.map(choice => <option key={choice.code} value={choice.code}>{choice.label}{choice.date ? ` · ${choice.date}` : ''}</option>)}</select></label>}
       {needs.includes('from') && <label>开始日期<input type="date" required disabled={busy} value={params.from ?? ''} onChange={event => change('from', event.target.value)}/></label>}
@@ -74,7 +75,7 @@ export default function UnifiedTeacherAI() {
     } catch (cause) { if (active) setError(cause instanceof Error ? cause.message : '加载失败'); }
   })(); return () => { active = false; }; }, []);
   useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(timer); }, []);
-  const continuing = !!plan && !terminal(plan);
+  const continuing = !!plan && plan.status !== 'cancelled' && (!terminal(plan) || (!plan.receipt?.committed && ['summary', 'summary_export', 'missing', 'attendance_export'].includes(plan.kind)));
   const statusLabel = (item: Plan) => busy && item.id === plan?.id && !terminal(item) ? statusLabels.running : statusLabels[item.status] ?? item.status;
   const confirmation = plan?.status === 'awaiting_confirmation' && !dirty && plan.confirmation && Date.parse(plan.confirmation.expiresAt) > now ? plan.confirmation : null;
   async function submit() {
@@ -84,15 +85,14 @@ export default function UnifiedTeacherAI() {
   }
   async function mutate(action: string, body: Record<string, unknown> = {}) { if (!plan) return; const data = await api<{ plan: Plan }>(`/workflows/${encodeURIComponent(plan.id)}/${action}`, { revision: plan.revision, ...body }); install(data.plan); }
   return <section className="teacher-ai unified-teacher-ai" aria-label="教师 AI 助理">
-    <div className="teacher-ai-heading"><div><h2>教师办事助理</h2><p>描述要完成的事，按进度补充、确认和查看结果。日期与时间按北京时间（Asia/Shanghai）。</p></div></div>
+    <div className="teacher-ai-heading"><div><h2>教师办事助理</h2><p>描述要完成的事，按进度补充、确认和查看结果。日期与时间按北京时间（Asia/Shanghai）。</p></div><button disabled={busy} onClick={() => { setPlan(null); setMessage(''); setError(''); setNotice(''); }}>新对话</button></div>
     {error && <p className="error" role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
     {!capability ? <p>正在检查可用性…</p> : !capability.enabled ? <p>当前账号未启用教师 AI 助理。</p> : <>
       {!capability.modelAvailable && <p className="teacher-ai-notice">模型待实连：尚未配置可用服务，普通班务功能不受影响。</p>}
-      <form className="teacher-ai-prompt" onSubmit={event => { event.preventDefault(); void run(submit, true); }}>
-        <label>办事需求<textarea rows={3} value={message} disabled={busy} onChange={event => { setMessage(event.target.value); invalidate(); }} placeholder="例如：总结本周考勤和作业完成情况，并导出本周考勤表"/></label>
-        <button className="primary" disabled={busy || !capability.modelAvailable || !message.trim()}>{continuing ? '继续办事' : '开始办事'}</button>
-      </form>
-      {plans.length > 0 && <label>恢复办事计划<select disabled={busy} value={plan?.id ?? ''} onChange={event => { setMessage(''); void run(() => lookup(event.target.value)); }}>{plans.map((item, index) => <option key={item.id} value={item.id}>{titles[item.kind] ?? '班务计划'} · {statusLabel(item)} · {index + 1}</option>)}</select></label>}
+      {plans.length > 0 && <details className="chat-history"><summary>历史对话</summary><label>恢复办事计划<select disabled={busy} value={plan?.id ?? ''} onChange={event => { setMessage(''); void run(() => lookup(event.target.value)); }}><option value="" disabled>选择一段历史对话</option>{plans.map((item, index) => <option key={item.id} value={item.id}>{titles[item.kind] ?? '班务计划'} · {statusLabel(item)} · {index + 1}</option>)}</select></label></details>}
+      <div className="chat-thread" role="log" aria-label="对话记录">
+      {!plan && <p className="chat-welcome">今天想处理什么班务？可以直接查询、汇总，或准备考勤表。</p>}
+      {plan?.messages?.map(turn => <div className="chat-user" key={turn.generation}>{turn.text}</div>)}
       {plan && <article className="teacher-ai-task" aria-live="polite">
         <div className="teacher-ai-heading"><h3>{titles[plan.kind] ?? '班务计划'}</h3><span role="status">{statusLabel(plan)}</span></div>
         {(plan.params.from || plan.params.to) && <p>当前日期范围：{plan.params.from ?? '待补充'} 至 {plan.params.to ?? '待补充'}{plan.params.period === 'morning' ? ' · 上午' : plan.params.period === 'afternoon' ? ' · 下午' : ' · 全部时段'}</p>}
@@ -101,7 +101,7 @@ export default function UnifiedTeacherAI() {
           {!terminal(plan) && <button disabled={busy} onClick={() => void run(() => mutate('cancel'), true)}>取消计划</button>}
           {['failed', 'uncertain'].includes(plan.status) && <button disabled={busy || !lookedUp || !!message.trim()} onClick={() => void run(() => mutate('resume'), true)}>恢复未完成步骤</button>}
         </div>
-        <ol className="workflow-steps" aria-label="办事进度">{plan.steps.map(step => <li key={step.id}><span>{step.label}</span><span>{statusLabels[step.status] ?? step.status}</span></li>)}</ol>
+        <details className="chat-progress"><summary>执行过程</summary><ol className="workflow-steps" aria-label="办事进度">{plan.steps.map(step => <li key={step.id}><span>{step.label}</span><span>{statusLabels[step.status] ?? step.status}</span></li>)}</ol></details>
         {plan.status === 'needs_input' && plan.needs.length > 0 && <MissingFields key={keyOf(plan)} plan={plan} busy={busy} onEdit={invalidate} onSubmit={params => void run(() => mutate('continue', { params }), true)}/>}
         {dirty && plan.status === 'awaiting_confirmation' && <p className="teacher-ai-notice">需求已更改，原确认已失效；请发送补充描述后重新核对。</p>}
         {confirmation && <ConfirmationCard confirmation={confirmation} busy={busy} onConfirm={() => void run(() => mutate('confirm', { token: confirmation.token, digest: confirmation.digest }), true)}/>}
@@ -117,8 +117,13 @@ export default function UnifiedTeacherAI() {
           {plan.missing.detailUnavailable ? <p className="teacher-ai-notice">原任务明细已不可用，保留先前统计，不能把空名单视作无人未交。</p> : plan.missing.rows.length ? <div className="teacher-ai-table"><table aria-label="未交名单"><thead><tr><th>学生</th><th>组别</th></tr></thead><tbody>{plan.missing.rows.map(row => <tr key={row.code}><td>{row.name}</td><td>第{row.groupNumber}组</td></tr>)}</tbody></table></div> : <p>本任务没有未交学生。</p>}
         </div>}
         {plan.export && <DailyExportCard card={plan.export} busy={busy} now={now} invalidated={dirty} onDownload={() => void run(() => downloadDailyExport(plan.export!.id, () => lookup(plan.id), setNotice), true)}/>}
-        <details className="workflow-technical"><summary>技术详情</summary><p>模型调用 {plan.modelCalls}/8 · Token {plan.tokens} · 主动耗时 {(plan.activeMs / 1000).toFixed(1)} 秒</p><pre>{JSON.stringify({ id: plan.id, revision: plan.revision, steps: plan.steps, confirmation: plan.confirmation, export: plan.export }, null, 2)}</pre></details>
+        <details className="workflow-technical"><summary>技术详情</summary><p>模型调用 {plan.modelCalls}/8 · Token {plan.tokens} · 主动耗时 {(plan.activeMs / 1000).toFixed(1)} 秒</p><pre>{JSON.stringify({ id: plan.id, revision: plan.revision, steps: plan.steps, confirmation: plan.confirmation ? { expiresAt: plan.confirmation.expiresAt } : undefined, export: plan.export }, null, 2)}</pre></details>
       </article>}
+      </div>
+      <form className="teacher-ai-prompt chat-composer" onSubmit={event => { event.preventDefault(); void run(submit, true); }}>
+        <label>办事需求<textarea rows={2} value={message} disabled={busy} onChange={event => { setMessage(event.target.value); invalidate(); }} placeholder="例如：总结本周考勤和作业完成情况，并导出本周考勤表"/></label>
+        <button aria-label={continuing ? '继续办事' : '开始办事'} className="primary" disabled={busy || !capability.modelAvailable || !message.trim()}>发送</button>
+      </form>
       <details className="workflow-compatibility" onToggle={event => setCompatibilityOpen(event.currentTarget.open)}><summary>手动兼容入口</summary>{compatibilityOpen && <TeacherAI/>}</details>
     </>}
   </section>;

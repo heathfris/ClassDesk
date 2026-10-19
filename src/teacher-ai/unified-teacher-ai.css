@@ -13,3 +13,32 @@
   .unified-teacher-ai .teacher-ai-table table { width: 100%; table-layout: fixed; }
   .unified-teacher-ai td, .unified-teacher-ai th { white-space: normal; overflow-wrap: anywhere; }
 }
+.unified-teacher-ai { max-width: 960px; margin-inline: auto; color: #17263d; }
+.unified-teacher-ai > .teacher-ai-heading { align-items: flex-start; gap: 1rem; }
+.unified-teacher-ai > .teacher-ai-heading h2 { margin-bottom: .4rem; }
+.unified-teacher-ai > .teacher-ai-heading p { color: #637187; font-size: .9rem; }
+.unified-teacher-ai .chat-history { margin: .6rem 0 1rem; color: #637187; }
+.unified-teacher-ai .chat-history summary, .unified-teacher-ai .chat-progress summary { cursor: pointer; font-size: .875rem; }
+.unified-teacher-ai .chat-history label { display: block; margin-top: .7rem; }
+.unified-teacher-ai .chat-thread { display: flex; flex-direction: column; gap: 1.1rem; min-height: 220px; padding: 1rem 0; max-height: 62dvh; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+.unified-teacher-ai .chat-welcome { margin: 3rem auto; max-width: 29rem; color: #637187; text-align: center; line-height: 1.9; }
+.unified-teacher-ai .chat-user { align-self: flex-end; max-width: 85%; padding: .8rem 1rem; background: #eaf2ff; border-radius: 16px 16px 4px 16px; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.7; }
+.unified-teacher-ai .teacher-ai-task { margin: 0; padding: 1.1rem; border: 1px solid #dde5ee; border-radius: 4px 16px 16px 16px; background: #fff; min-width: 0; }
+.unified-teacher-ai .teacher-ai-task h3 { font-size: 1rem; }
+.unified-teacher-ai .chat-progress { margin: .8rem 0; color: #637187; }
+.unified-teacher-ai .chat-composer { display: flex; align-items: flex-end; gap: .75rem; margin: 1rem 0 0; padding: .8rem; border: 1px solid #dde5ee; border-radius: 16px; background: #fff; box-shadow: 0 5px 25px #17263d08; }
+.unified-teacher-ai .chat-composer label { flex: 1; min-width: 0; color: #637187; font-size: .8rem; }
+.unified-teacher-ai .chat-composer textarea { display: block; width: 100%; margin-top: .4rem; border: 0; background: transparent; resize: vertical; min-height: 64px; max-height: 220px; padding: .25rem; color: #17263d; font: inherit; font-size: 1rem; }
+.unified-teacher-ai .chat-composer button { flex-shrink: 0; margin: 0; }
+.unified-teacher-ai .workflow-compatibility { color: #637187; font-size: .875rem; }
+.unified-teacher-ai button:focus-visible, .unified-teacher-ai summary:focus-visible, .unified-teacher-ai textarea:focus-visible { outline: 2px solid #147de9; outline-offset: 3px; }
+@media (max-width: 600px) {
+ .unified-teacher-ai .chat-user { max-width: 94%; }
+ .unified-teacher-ai .teacher-ai-task { padding: .85rem; }
+ .unified-teacher-ai .chat-composer { gap: .4rem; padding: .65rem; }
+ .unified-teacher-ai .chat-composer button { padding: .65rem .9rem; }
+}
+.unified-teacher-ai .chat-composer > button { width: auto; }
+/* Keep the composer outside the scroll region so it cannot cover a result or confirmation. */
+.unified-teacher-ai > .teacher-ai-heading > button { flex-shrink: 0; white-space: nowrap; padding: .5rem .75rem; border: 1px solid #dde5ee; border-radius: 8px; background: #fff; color: #17263d; }
+@media (max-width: 600px) { .unified-teacher-ai .chat-thread { max-height: 54dvh; } }

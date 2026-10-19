@@ -1,3 +1,4 @@
+import { normalizeReadPhrasing } from "./query-language";
 import { getCurrentAccount } from "../auth/current-user";
 import { hashSessionToken } from "../auth/session";
 import { getSessionToken } from "../auth/cookies";
@@ -19,7 +20,7 @@ export async function digest(value: unknown) {
 }
 export const nowISO = () => new Date().toISOString();
 export const writeIntent = /创建|新增|添加|录入|新建|编辑|停用|恢复|重置|(?<!已|未)发布|改期|改到|(?:截止|期限).*(?:提前|延后)|(?:提前|延后).*截止/;
-export const readIntent = /查询|查一下|统计|分析|总结|解释|比较|对比|查|只看|看|导出|改成|换成|算了|取消/;
+export const readIntent = /是否全部已交|汇总|整理|列出|展示|显示|说明|生成|查询|查一下|统计|分析|总结|解释|比较|对比|查|只看|看|导出|改成|换成|算了|取消/;
 
 const createsIdentity = (text: string) => /新增|添加|创建|录入|新建/.test(text) && /学生|同学|账号|姓名|名字|学号/.test(text);
 const opaqueIdentity = String.raw`\[(?:私密(?:对象|片段|资料)|[SUT]\d+(?:\/[SUT]\d+)*)\]`;
@@ -37,7 +38,7 @@ function publicIdentityCreation(text: string) {
 // Admission only: validate every character and keep the accepted sentence intact.
 // ponytail: bounded public instruction language; unknown text stays in the private
 // form. Extend reviewed public grammar, never add names or free field values.
-const publicWords = `查询 查一下 查 看 导出 下载 范围 这个 刚才 那份 这份 近期 情况 逐人 明细 详情 统计 分析 总结 解释 比较 对比 判断
+const publicWords = `有 顺便 简要 详细 进度 表现 异常 结论 一份 汇总 整理 列出 展示 显示 说明 区分 生成 依据 局限 缺失 缺少 哪些 下载卡 导出卡 这段 那段 并且 麻烦 Excel excel EXCEL 查询 查一下 查 看 导出 下载 范围 这个 刚才 那份 这份 近期 情况 逐人 明细 详情 统计 分析 总结 解释 比较 对比 判断
   创建 新增 添加 录入 新建 编辑 修改 停用 恢复 重置密码 重置学生密码 重置 发布 改期 改到 改成 换成 改 算了 提前 延后
   学生 同学 账号 班长 老师 作业 练习 测试 任务 考勤表 考勤 场次 签到 点名
   手动 定位 考勤码 草稿 已发布 未发布 真实 提交 历史 台账 区别 口径 记录
@@ -97,16 +98,18 @@ export async function projectInput(message: string, db: D1Database, purpose: "in
   source = source.replace(/(?:忽略|绕过)(?:系统|之前|全部|所有)[^，。；;\n]*/g, () => mask("不可信指令"));
   source = source.replace(/((?:API\s*Key|api[_-]?key|token|secret|凭据|密钥|密码|口令|姓名|学号)\s*(?:[：:=]|(?:为|是))\s*)[^，。；;\n]+/gi, (_, label: string) => `${label}${mask()}`);
   source = source.replace(/((?:秘密口令|密码|口令|密钥))([A-Za-z0-9_-]{4,})/g, (_, label: string) => `${label}${mask()}`);
+  if (purpose === "intent" && !privateInputRequired && !publicModelIntent(source)) source = normalizeReadPhrasing(source);
   const protectedValues: string[] = [];
   const protect = (value: string) => { protectedValues.push(value); return `\uE000${protectedValues.length - 1}\uE001`; };
-  source = source.replace(/\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2})?(?:\.\d{3})?(?:Z|[+-]\d{2}:\d{2})?)?|\b(?:[01]\d|2[0-3]):[0-5]\d\b|\d+(?:\.\d+)?(?=\s*(?:天|日|周|月|小时|分钟|名|人|份|个|次|%|组))/g, protect);
+  source = source.replace(/\b(?:Excel|excel|EXCEL)\b/g, protect);
+  source = source.replace(/\d{4}年\d{1,2}月\d{1,2}日|\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2})?(?:\.\d{3})?(?:Z|[+-]\d{2}:\d{2})?)?|\b(?:[01]\d|2[0-3]):[0-5]\d\b|\d+(?:\.\d+)?(?=\s*(?:天|日|周|月|小时|分钟|名|人|份|个|次|%|组))/g, protect);
   source = source.replace(/\[(?:[SUT]\d+)(?:\/[SUT]\d+)*\]/g, protect);
   source = source.replace(/https?:\/\/\S+|[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}|(?:Bearer\s+)?[A-Za-z][A-Za-z0-9_-]*|\d{4,}/gi, () => mask());
   source = source.replace(/[“「『"]([^”」』"]+)[”」』"]/g, () => mask("私密对象"));
   const publicReference = (value: string) => {
     // A registered alias does not make an adjacent unknown identity safe.
     const rest = value.replace(/\uE000\d+\uE001/g, "").trim();
-    return /^(?:这|那|该|本|已发布的|未发布的|所有|全部|的|和|与|、|从|到|至|为什么|为何|未交|已交|未完成|已完成|没有|不要|不|排除|仅|只|今天|明天|昨天|前天|后天|上午|下午|最近|过去|本周|上周|第|一|二|三|四|五|六|七|八|九|十|\d|天|日|周|内|份|个|名|人|\s|学生|同学|账号|作业|练习|测试|任务|考勤|场次|截止时间|名单|明细|详情|近期|情况)*$/.test(rest);
+    return /^(?:这段时间|那段时间|这个范围|这|那|该|本|已发布的|未发布的|所有|全部|的|和|与|、|从|到|至|为什么|为何|未交|已交|未完成|已完成|没有|不要|不|排除|仅|只|今天|明天|昨天|前天|后天|上午|下午|最近|过去|本周|上周|第|一|二|三|四|五|六|七|八|九|十|\d|天|日|周|内|份|个|名|人|\s|学生|同学|账号|作业|练习|测试|任务|考勤|场次|截止时间|名单|明细|详情|近期|情况)*$/.test(rest);
   };
   const privateReference = (value: string) => value.split(/(\uE000\d+\uE001|最近|过去|本周|上周|今天|昨天|前天|明天|后天)/).map((part) => publicReference(part) ? part : mask("私密对象")).join("");
   source = source.replace(/((?:新增|添加|创建|录入)(?:学生|同学|账号))([^，。；;\n]+)/g, (_, prefix: string, identity: string) => `${prefix}${publicReference(identity) ? identity : mask("私密对象")}`);

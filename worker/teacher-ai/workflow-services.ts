@@ -96,7 +96,11 @@ export async function workflowView(env: Env, request: Request, id: string) {
   const mentioned = [...w.request_safe.matchAll(/\[(T\d+(?:\/T\d+)*)\]/g)].flatMap(match => match[1].split("/"));
   const serialized = await serializeTask(env, task);
   const events = (await env.DB.prepare(`SELECT id,event,status,tool,occurred_at,task_id,step_id,receipt_id,business_audit_id,params_json FROM teacher_ai_events WHERE actor_id=? AND (task_id=? OR task_id IN(SELECT artifact_task_id FROM teacher_ai_workflow_steps WHERE workflow_id=?)) ORDER BY occurred_at DESC,rowid DESC LIMIT 40`).bind(w.owner_id, id, id).all()).results;
-  return { id, revision: task.revision, status: task.status, kind: w.kind, params: p, needs: JSON.parse(w.needs_json),
+  // Only previously admitted public requests, scoped by workflowAccess above.
+  const turns = (await env.DB.prepare("SELECT generation,params_json FROM teacher_ai_workflow_steps WHERE workflow_id=? AND ordinal=0 ORDER BY generation DESC LIMIT 40").bind(id).all<{ generation: number; params_json: string }>()).results.reverse();
+  const messages = turns.map(turn => ({ generation: turn.generation, text: String(JSON.parse(turn.params_json).request) }));
+  if (!messages.length) messages.push({ generation: w.generation, text: w.request_safe });
+  return { messages, id, revision: task.revision, status: task.status, kind: w.kind, params: p, needs: JSON.parse(w.needs_json),
     choices: allChoices.filter(c => !mentioned.length || mentioned.includes(c.code)),
     steps: rows.map(row => ({ id: row.id, tool: row.tool, label: row.label, status: row.status, params: JSON.parse(row.params_json), result: row.result_json ? JSON.parse(row.result_json) : undefined })),
     ...(serialized.confirmation ? { confirmation: serialized.confirmation } : {}),
