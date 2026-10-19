@@ -1,3 +1,5 @@
+import { readPublicationCount } from "./publication-count";
+import { publicationCountKind, unboundedPublicationCount } from "./query-language";
 import { HttpError } from "../http";
 import { authorize, digest, nowISO } from "./security";
 import { eventStatement, scopeFor, setScope } from "./daily-audit";
@@ -45,6 +47,8 @@ export async function workflowStep<T>(env: Env, request: Request, w: Workflow, o
 }
 export async function workflowFacts(env: Env, request: Request, w: Workflow, p: WorkflowParams): Promise<QueryReport> {
   await workflowAccess(env, request, w.id, true);
+  const countKind = publicationCountKind(w.request_safe);
+  if (countKind) return readPublicationCount(env.DB, countKind, p, unboundedPublicationCount(w.request_safe));
   const result = await queryRecords(env.DB, p);
   if (p.period) {
     result.attendance = result.attendance.filter(row => row.period === p.period);

@@ -38,7 +38,7 @@ function publicIdentityCreation(text: string) {
 // Admission only: validate every character and keep the accepted sentence intact.
 // ponytail: bounded public instruction language; unknown text stays in the private
 // form. Extend reviewed public grammar, never add names or free field values.
-const publicWords = `有 顺便 简要 详细 进度 表现 异常 结论 一份 汇总 整理 列出 展示 显示 说明 区分 生成 依据 局限 缺失 缺少 哪些 下载卡 导出卡 这段 那段 并且 麻烦 Excel excel EXCEL 查询 查一下 查 看 导出 下载 范围 这个 刚才 那份 这份 近期 情况 逐人 明细 详情 统计 分析 总结 解释 比较 对比 判断
+const publicWords = `累计 次数 有 顺便 简要 详细 进度 表现 异常 结论 一份 汇总 整理 列出 展示 显示 说明 区分 生成 依据 局限 缺失 缺少 哪些 下载卡 导出卡 这段 那段 并且 麻烦 Excel excel EXCEL 查询 查一下 查 看 导出 下载 范围 这个 刚才 那份 这份 近期 情况 逐人 明细 详情 统计 分析 总结 解释 比较 对比 判断
   创建 新增 添加 录入 新建 编辑 修改 停用 恢复 重置密码 重置学生密码 重置 发布 改期 改到 改成 换成 改 算了 提前 延后
   学生 同学 账号 班长 老师 作业 练习 测试 任务 考勤表 考勤 场次 签到 点名
   手动 定位 考勤码 草稿 已发布 未发布 真实 提交 历史 台账 区别 口径 记录
@@ -101,6 +101,8 @@ export async function projectInput(message: string, db: D1Database, purpose: "in
   if (purpose === "intent" && !privateInputRequired && !publicModelIntent(source)) source = normalizeReadPhrasing(source);
   const protectedValues: string[] = [];
   const protect = (value: string) => { protectedValues.push(value); return `\uE000${protectedValues.length - 1}\uE001`; };
+  // Protect only the exact public count clause; keep write identity slots strict.
+  source = source.replace(/查询累计已发布(?:作业|练习|测试|任务)次数/g, protect);
   source = source.replace(/\b(?:Excel|excel|EXCEL)\b/g, protect);
   source = source.replace(/\d{4}年\d{1,2}月\d{1,2}日|\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2})?(?:\.\d{3})?(?:Z|[+-]\d{2}:\d{2})?)?|\b(?:[01]\d|2[0-3]):[0-5]\d\b|\d+(?:\.\d+)?(?=\s*(?:天|日|周|月|小时|分钟|名|人|份|个|次|%|组))/g, protect);
   source = source.replace(/\[(?:[SUT]\d+)(?:\/[SUT]\d+)*\]/g, protect);

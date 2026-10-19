@@ -1,3 +1,4 @@
+import { publicationCountKind } from "./query-language";
 import { workflowInstant } from "./workflow-time";
 import { HttpError } from "../http";
 import { z } from "zod";
@@ -45,6 +46,7 @@ export function normalizeWorkflowPlan(calls: ModelCall[], invalid: boolean, requ
     if (!parsed.success) return reject("invalid_arguments");
     return { name: call.name, args: parsed.data };
   });
+  if (/查询累计已发布(?:作业|练习|测试|任务)次数/.test(request) && (!publicationCountKind(request) || checked.length !== 1 || checked[0].name !== "plan_summary")) reject("unrequested_intent");
   const required = requiresMissingReschedule(request, previousKind);
   const completingSingle = checked.length === 1 && required;
   if (checked.length === 1 && !required) return checked[0];

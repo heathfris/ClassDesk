@@ -1,3 +1,4 @@
+import { publicationCountKind, unboundedPublicationCount } from "./query-language";
 import { z } from "zod";
 import { HttpError, readJsonObject } from "../http";
 import { authorize, nowISO, projectInput } from "./security";
@@ -28,6 +29,10 @@ async function interpret(env: Env, raw: string, refs: References, previous: Work
   if (candidates.length > 1) delete params.objectCode;
   // A deadline is a separate parameter: never use it to change a query range.
   if (!/截止|改期|改到/.test(text) || /考勤|总结|完成情况/.test(text)) Object.assign(params, queryRange(text) ?? {});
+  if (publicationCountKind(text)) {
+    delete params.period; delete params.objectCode; delete params.dueAt;
+    if (unboundedPublicationCount(text)) { delete params.from; delete params.to; }
+  }
   const dueAt = workflowDue(text);
   if (dueAt) params.dueAt = dueAt;
   else if (/截止|改期|改到/.test(text)) delete params.dueAt;

@@ -154,7 +154,7 @@ export async function queryRecords(db: D1Database, p: Params) {
   };
 }
 
-export type QueryReport = Awaited<ReturnType<typeof queryRecords>> & { summary?: string; basis?: string; limitations?: string[]; evidence?: string[] };
+export type QueryReport = (Awaited<ReturnType<typeof queryRecords>> | import("./publication-count").PublicationCountReport) & { summary?: string; basis?: string; limitations?: string[]; evidence?: string[] };
 
 export async function executeBusiness(request: Request, env: Env, task: TaskRow, p: Params, states: Snapshot[]) {
   const owner = await authorize(request, env);

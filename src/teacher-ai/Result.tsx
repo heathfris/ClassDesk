@@ -9,6 +9,11 @@ function FactTable({ title, rows, columns }: { title: string; rows: unknown; col
 }
 export default function Result({ value, actionLabel }: { value: unknown; actionLabel: string }) {
   const result = value && typeof value === "object" ? value as Record<string, unknown> : {};
+  if (result.publicationCount && typeof result.publicationCount === "object") return <>
+    {typeof result.summary === "string" && <p>{result.summary}</p>}
+    {typeof result.basis === "string" && <p className="muted">{result.basis}</p>}
+    {Array.isArray(result.limitations) && <ul aria-label="数据局限">{result.limitations.filter((item): item is string => typeof item === "string").map((item, index) => <li key={index}>{item}</li>)}</ul>}
+  </>;
   if (!Array.isArray(result.assignments)) return <p>{actionLabel}已完成，结果已保存。可到对应班务页面核对。</p>;
   return <>
     {typeof result.summary === "string" && <p>{result.summary}</p>}
