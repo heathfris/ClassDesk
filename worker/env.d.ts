@@ -8,6 +8,7 @@ interface Env extends Pick<RuntimeBindings, "DB" | "SUBMISSIONS"> {
   GLM_API_KEY?: string;
   GLM_API_BASE_URL?: string;
   GLM_MODEL?: string;
+  TEACHER_AI_OWNER_ID?: string;
   FEEDBACK_GITHUB_TOKEN?: string;
   FEEDBACK_GITHUB_REPOSITORY?: string;
   FEEDBACK_REVIEW_SECRET?: string;

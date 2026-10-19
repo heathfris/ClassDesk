@@ -1,0 +1,15 @@
+.unified-teacher-ai .workflow-steps { padding: 0; list-style-position: inside; }
+.unified-teacher-ai .workflow-steps li { display: flex; justify-content: space-between; gap: 1rem; padding: .7rem 0; border-bottom: 1px solid var(--border, #d9dfe6); }
+.unified-teacher-ai .workflow-steps li span:last-child { flex-shrink: 0; color: var(--muted, #586678); }
+.unified-teacher-ai .daily-input label { display: flex; flex-direction: column; gap: .35rem; }
+.unified-teacher-ai .daily-input input, .unified-teacher-ai .daily-input select { min-width: 0; max-width: 100%; }
+.workflow-technical, .workflow-compatibility { margin-top: 1rem; }
+.workflow-technical summary, .workflow-compatibility > summary { cursor: pointer; }
+.workflow-technical pre { overflow: auto; max-width: 100%; }
+@media (max-width: 600px) {
+  .unified-teacher-ai .teacher-ai-fields { grid-template-columns: minmax(0, 1fr); }
+  .unified-teacher-ai .teacher-ai-actions { flex-wrap: wrap; }
+  .unified-teacher-ai .teacher-ai-actions button { flex: 1 1 auto; }
+  .unified-teacher-ai .teacher-ai-table table { width: 100%; table-layout: fixed; }
+  .unified-teacher-ai td, .unified-teacher-ai th { white-space: normal; overflow-wrap: anywhere; }
+}

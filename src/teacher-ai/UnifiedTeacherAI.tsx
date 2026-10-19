@@ -1,0 +1,125 @@
+import { useEffect, useRef, useState } from 'react';
+import TeacherAI, { ConfirmationCard, ShanghaiDateTimeInput } from './TeacherAI';
+import Result from './Result';
+import { DailyExportCard, downloadDailyExport, type ExportCard } from './DailyExport';
+import './unified-teacher-ai.css';
+
+type Params = { from?: string; to?: string; period?: string | null; objectCode?: string; dueAt?: string };
+type Plan = {
+  id: string; revision: number; status: string; kind: string; params: Params; needs: string[];
+  choices: { code: string; label: string; date?: string }[];
+  steps: { id: string; label: string; tool: string; status: string; result?: unknown; params?: Params }[];
+  confirmation?: { token: string; digest: string; expiresAt: string; summary: string; impact: string };
+  export?: ExportCard; summary?: Record<string, unknown>;
+  missing?: { title: string; expected: number; submitted: number; rows: { code: string; name: string; groupNumber: number }[]; detailUnavailable?: boolean };
+  error?: string; modelCalls: number; tokens: number; activeMs: number;
+};
+const statusLabels: Record<string, string> = { planning: '规划中', pending: '待处理', running: '执行中', needs_input: '待补充', awaiting_confirmation: '待确认', executing: '执行中', succeeded: '已完成', failed: '失败', cancelled: '已取消', uncertain: '待回查', skipped: '已跳过' };
+const titles: Record<string, string> = { summary_export: '情况汇总与考勤表', missing_reschedule: '未交查询与作业改期', missing: '未交名单查询', attendance_export: '考勤表导出', summary: '班务情况汇总' };
+const evidenceLabels: Record<string, string> = { assignments: '任务提交记录', attendance: '考勤记录', historicalLedger: '历史台账' };
+const terminal = (plan: Plan) => ['succeeded', 'cancelled'].includes(plan.status);
+const keyOf = (plan: Plan) => `${plan.id}:${plan.revision}`;
+async function api<T>(path: string, body?: unknown): Promise<T> {
+  const response = await fetch(`/api/teacher-ai${path}`, body === undefined ? undefined : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const data = await response.json(); if (!response.ok) throw new Error(data.error ?? '请求失败，请回查进度'); return data;
+}
+
+function MissingFields({ plan, busy, onEdit, onSubmit }: { plan: Plan; busy: boolean; onEdit: () => void; onSubmit: (params: Params) => void }) {
+  const [params, setParams] = useState<Params>({});
+  const change = (key: keyof Params, value: string | null) => { setParams(previous => ({ ...previous, [key]: value === '' ? undefined : value })); onEdit(); };
+  const needs = plan.needs;
+  const ready = needs.every(key => key === 'period' ? params.period !== undefined : !!params[key as keyof Params]);
+  return <form className="daily-input" onSubmit={event => { event.preventDefault(); if (ready) onSubmit(params); }}>
+    <h4>补充必要信息</h4>
+    <p className="muted">所有日期与时间按北京时间（Asia/Shanghai）。也可以在上方直接补充描述。</p>
+    <div className="teacher-ai-fields">
+      {needs.includes('objectCode') && <label>选择任务<select required disabled={busy} value={params.objectCode ?? ''} onChange={event => change('objectCode', event.target.value)}><option value="">请选择明确任务</option>{plan.choices.map(choice => <option key={choice.code} value={choice.code}>{choice.label}{choice.date ? ` · ${choice.date}` : ''}</option>)}</select></label>}
+      {needs.includes('from') && <label>开始日期<input type="date" required disabled={busy} value={params.from ?? ''} onChange={event => change('from', event.target.value)}/></label>}
+      {needs.includes('to') && <label>结束日期<input type="date" required disabled={busy} value={params.to ?? ''} onChange={event => change('to', event.target.value)}/></label>}
+      {needs.includes('dueAt') && <label>新截止时间<ShanghaiDateTimeInput disabled={busy} value={params.dueAt} onChange={value => change('dueAt', value)}/></label>}
+      {needs.includes('period') && <label>查询时段<select required disabled={busy} value={params.period === null ? 'all' : params.period ?? ''} onChange={event => change('period', event.target.value === 'all' ? null : event.target.value)}><option value="">请选择明确时段</option><option value="morning">只看上午</option><option value="afternoon">只看下午</option><option value="all">上午和下午</option></select></label>}
+    </div>
+    <button className="primary" disabled={busy || !ready}>补齐并继续</button>
+  </form>;
+}
+
+export default function UnifiedTeacherAI() {
+  const [capability, setCapability] = useState<{ enabled: boolean; modelAvailable: boolean } | null>(null);
+  const [plans, setPlans] = useState<Plan[]>([]), [plan, setPlan] = useState<Plan | null>(null);
+  const [message, setMessage] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState(''), [notice, setNotice] = useState('');
+  const [compatibilityOpen, setCompatibilityOpen] = useState(false), [lookedUp, setLookedUp] = useState(false), [dirty, setDirty] = useState(false);
+  const [now, setNow] = useState(Date.now());
+  const invalidated = useRef(new Set<string>());
+  const install = (next: Plan) => { setPlan(next); setPlans(previous => [next, ...previous.filter(item => item.id !== next.id)]); setDirty(invalidated.current.has(keyOf(next))); setLookedUp(false); };
+  const invalidate = () => { if (plan && !terminal(plan)) { invalidated.current.add(keyOf(plan)); setDirty(true); } };
+  async function lookup(id: string) { const data = await api<{ plan: Plan }>(`/workflows/${encodeURIComponent(id)}`); install(data.plan); setLookedUp(true); }
+  async function run(work: () => Promise<void>, mutation = false) {
+    setBusy(true); setError(''); setNotice('');
+    try { await work(); }
+    catch (cause) {
+      setError(cause instanceof Error ? cause.message : '请求失败，请回查进度');
+      if (mutation && plan) {
+        invalidated.current.add(keyOf(plan)); setDirty(true);
+        try { await lookup(plan.id); } catch { setLookedUp(false); setError('执行状态未知，请先回查进度；不要重新发起相同操作。'); }
+      } else if (mutation) {
+        try { const data = await api<{ plans: Plan[] }>('/workflows'); setPlans(data.plans); if (data.plans[0]) install(data.plans[0]); }
+        catch { setError('计划状态未知，请刷新页面回查后继续。'); }
+      }
+    } finally { setBusy(false); }
+  }
+  useEffect(() => { let active = true; void (async () => {
+    try {
+      const cap = await api<{ enabled: boolean; modelAvailable: boolean }>('/capability'); if (!active) return; setCapability(cap); if (!cap.enabled) return;
+      const data = await api<{ plans: Plan[] }>('/workflows'); if (!active) return; setPlans(data.plans); if (data.plans[0]) setPlan(data.plans[0]);
+    } catch (cause) { if (active) setError(cause instanceof Error ? cause.message : '加载失败'); }
+  })(); return () => { active = false; }; }, []);
+  useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(timer); }, []);
+  const continuing = !!plan && !terminal(plan);
+  const statusLabel = (item: Plan) => busy && item.id === plan?.id && !terminal(item) ? statusLabels.running : statusLabels[item.status] ?? item.status;
+  const confirmation = plan?.status === 'awaiting_confirmation' && !dirty && plan.confirmation && Date.parse(plan.confirmation.expiresAt) > now ? plan.confirmation : null;
+  async function submit() {
+    const text = message.trim(); if (!text) return;
+    const data = continuing ? await api<{ plan: Plan }>(`/workflows/${encodeURIComponent(plan!.id)}/continue`, { revision: plan!.revision, message: text }) : await api<{ plan: Plan }>('/workflows', { message: text });
+    install(data.plan); setMessage('');
+  }
+  async function mutate(action: string, body: Record<string, unknown> = {}) { if (!plan) return; const data = await api<{ plan: Plan }>(`/workflows/${encodeURIComponent(plan.id)}/${action}`, { revision: plan.revision, ...body }); install(data.plan); }
+  return <section className="teacher-ai unified-teacher-ai" aria-label="教师 AI 助理">
+    <div className="teacher-ai-heading"><div><h2>教师办事助理</h2><p>描述要完成的事，按进度补充、确认和查看结果。日期与时间按北京时间（Asia/Shanghai）。</p></div></div>
+    {error && <p className="error" role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
+    {!capability ? <p>正在检查可用性…</p> : !capability.enabled ? <p>当前账号未启用教师 AI 助理。</p> : <>
+      {!capability.modelAvailable && <p className="teacher-ai-notice">模型待实连：尚未配置可用服务，普通班务功能不受影响。</p>}
+      <form className="teacher-ai-prompt" onSubmit={event => { event.preventDefault(); void run(submit, true); }}>
+        <label>办事需求<textarea rows={3} value={message} disabled={busy} onChange={event => { setMessage(event.target.value); invalidate(); }} placeholder="例如：总结本周考勤和作业完成情况，并导出本周考勤表"/></label>
+        <button className="primary" disabled={busy || !capability.modelAvailable || !message.trim()}>{continuing ? '继续办事' : '开始办事'}</button>
+      </form>
+      {plans.length > 0 && <label>恢复办事计划<select disabled={busy} value={plan?.id ?? ''} onChange={event => { setMessage(''); void run(() => lookup(event.target.value)); }}>{plans.map((item, index) => <option key={item.id} value={item.id}>{titles[item.kind] ?? '班务计划'} · {statusLabel(item)} · {index + 1}</option>)}</select></label>}
+      {plan && <article className="teacher-ai-task" aria-live="polite">
+        <div className="teacher-ai-heading"><h3>{titles[plan.kind] ?? '班务计划'}</h3><span role="status">{statusLabel(plan)}</span></div>
+        {(plan.params.from || plan.params.to) && <p>当前日期范围：{plan.params.from ?? '待补充'} 至 {plan.params.to ?? '待补充'}{plan.params.period === 'morning' ? ' · 上午' : plan.params.period === 'afternoon' ? ' · 下午' : ' · 全部时段'}</p>}
+        {plan.params.dueAt && <p>新截止时间：{new Date(plan.params.dueAt).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })}（北京时间）</p>}
+        <div className="teacher-ai-actions"><button disabled={busy} onClick={() => void run(() => lookup(plan.id))}>回查进度</button>
+          {!terminal(plan) && <button disabled={busy} onClick={() => void run(() => mutate('cancel'), true)}>取消计划</button>}
+          {['failed', 'uncertain'].includes(plan.status) && <button disabled={busy || !lookedUp || !!message.trim()} onClick={() => void run(() => mutate('resume'), true)}>恢复未完成步骤</button>}
+        </div>
+        <ol className="workflow-steps" aria-label="办事进度">{plan.steps.map(step => <li key={step.id}><span>{step.label}</span><span>{statusLabels[step.status] ?? step.status}</span></li>)}</ol>
+        {plan.status === 'needs_input' && plan.needs.length > 0 && <MissingFields key={keyOf(plan)} plan={plan} busy={busy} onEdit={invalidate} onSubmit={params => void run(() => mutate('continue', { params }), true)}/>}
+        {dirty && plan.status === 'awaiting_confirmation' && <p className="teacher-ai-notice">需求已更改，原确认已失效；请发送补充描述后重新核对。</p>}
+        {confirmation && <ConfirmationCard confirmation={confirmation} busy={busy} onConfirm={() => void run(() => mutate('confirm', { token: confirmation.token, digest: confirmation.digest }), true)}/>}
+        {plan.status === 'awaiting_confirmation' && !confirmation && !dirty && <p>确认卡已过期，请补充明确需求后重新核对。</p>}
+        {plan.status === 'uncertain' && <p className="teacher-ai-notice">结果待核实，请先回查进度，再恢复未完成步骤。</p>}
+        {plan.status === 'cancelled' && <p>计划已取消；已完成的操作和下载仍保留。</p>}
+        {plan.error && <p className="error" role="alert">{plan.error}</p>}
+        {plan.summary && <div className="teacher-ai-result"><h4>情况汇总</h4><Result value={plan.summary} actionLabel="班务汇总"/>
+          {Array.isArray(plan.summary.evidence) && plan.summary.evidence.length > 0 && <ul aria-label="统计依据">{plan.summary.evidence.map((item, index) => <li key={index}>{evidenceLabels[String(item)] ?? String(item)}</li>)}</ul>}
+          {Array.isArray(plan.summary.missingData) && plan.summary.missingData.length > 0 && <p className="muted">缺失记录：{plan.summary.missingData.map(String).join('；')}</p>}
+        </div>}
+        {plan.missing && <div className="teacher-ai-result"><h4>{plan.missing.title} · 未交名单</h4><p>快照应交{plan.missing.expected}人，真实提交{plan.missing.submitted}人。</p>
+          {plan.missing.detailUnavailable ? <p className="teacher-ai-notice">原任务明细已不可用，保留先前统计，不能把空名单视作无人未交。</p> : plan.missing.rows.length ? <div className="teacher-ai-table"><table aria-label="未交名单"><thead><tr><th>学生</th><th>组别</th></tr></thead><tbody>{plan.missing.rows.map(row => <tr key={row.code}><td>{row.name}</td><td>第{row.groupNumber}组</td></tr>)}</tbody></table></div> : <p>本任务没有未交学生。</p>}
+        </div>}
+        {plan.export && <DailyExportCard card={plan.export} busy={busy} now={now} invalidated={dirty} onDownload={() => void run(() => downloadDailyExport(plan.export!.id, () => lookup(plan.id), setNotice), true)}/>}
+        <details className="workflow-technical"><summary>技术详情</summary><p>模型调用 {plan.modelCalls}/8 · Token {plan.tokens} · 主动耗时 {(plan.activeMs / 1000).toFixed(1)} 秒</p><pre>{JSON.stringify({ id: plan.id, revision: plan.revision, steps: plan.steps, confirmation: plan.confirmation, export: plan.export }, null, 2)}</pre></details>
+      </article>}
+      <details className="workflow-compatibility" onToggle={event => setCompatibilityOpen(event.currentTarget.open)}><summary>手动兼容入口</summary>{compatibilityOpen && <TeacherAI/>}</details>
+    </>}
+  </section>;
+}

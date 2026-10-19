@@ -541,3 +541,31 @@ button:focus-visible, a:focus-visible { outline-color: var(--blue); }
 
 .feedback-panel { transform: none; }
 .feedback-panel::before, .feedback-panel::after { display: none; }
+
+/* Teacher AI: scoped to the optional owner module. */
+.teacher-ai { max-width: 1080px; margin: 28px auto; color: #17263d; }
+.teacher-ai-heading { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+.teacher-ai h2, .teacher-ai h3, .teacher-ai h4 { margin: 0 0 12px; }
+.teacher-ai p { line-height: 1.7; overflow-wrap: anywhere; }
+.teacher-ai-heading > span { padding: 6px 12px; border-radius: 20px; background: #e6eef5; white-space: nowrap; }
+.teacher-ai form { width: 100%; }
+.teacher-ai label { margin-top: 16px; gap: 8px; }
+.teacher-ai input, .teacher-ai select, .teacher-ai textarea { min-width: 0; width: 100%; border: 1px solid #cfd6e1; border-radius: 7px; padding: 10px 12px; background: #fff; color: #17263d; }
+.teacher-ai input[type=checkbox] { width: 20px; height: 20px; }
+.teacher-ai select[multiple] { min-height: 130px; }
+.teacher-ai textarea { resize: vertical; }
+.teacher-ai-prompt, .teacher-ai-task { padding: 24px; margin-top: 20px; border: 1px solid #d5dee7; border-radius: 12px; background: #fff; }
+.teacher-ai .primary { width: auto; margin-top: 16px; padding: 11px 20px; border-radius: 7px; }
+.teacher-ai-fields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 0 18px; }
+.teacher-ai-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; }
+.teacher-ai-actions button { padding: 8px 14px; border: 1px solid #cfd6e1; border-radius: 7px; background: #f8fafc; color: #2f5e8e; }
+.teacher-ai button:disabled { cursor: default; opacity: .5; }
+.teacher-ai-notice { background: #fff6e6; color: #79551d; padding: 12px 16px; border-radius: 8px; }
+.teacher-ai-confirmation { padding: 20px; margin-top: 20px; border: 1px solid #9bbcaf; border-radius: 10px; background: #f1f8f5; }
+.teacher-ai-result { margin-top: 22px; }
+.teacher-ai-facts { margin-top: 20px; }
+.teacher-ai-table { width: 100%; overflow-x: auto; }
+.teacher-ai-table table { border-collapse: collapse; width: 100%; font-size: 14px; white-space: nowrap; }
+.teacher-ai-table th, .teacher-ai-table td { padding: 10px 12px; border-bottom: 1px solid #d5dee7; text-align: left; }
+.teacher-ai :focus-visible { outline: 2px solid #2f5e8e; outline-offset: 3px; }
+@media (max-width: 640px) { .teacher-ai-fields { grid-template-columns: 1fr; } .teacher-ai-prompt, .teacher-ai-task { padding: 18px; } .teacher-ai-heading { align-items: flex-start; } .teacher-ai .primary { width: 100%; } }

@@ -128,7 +128,7 @@ async function attendanceRecords(db: D1Database, sessionId: string): Promise<Rec
   return results;
 }
 
-async function readAttendance(db: D1Database, date: string, period: AttendancePeriod, readOnly = false): Promise<Response> {
+export async function readAttendance(db: D1Database, date: string, period: AttendancePeriod, readOnly = false): Promise<Response> {
   const session = await findSession(db, date, period);
   if (!session) throw new HttpError(404, "该考勤场次尚未创建");
   const [students, records] = await Promise.all([activeStudents(db, date), attendanceRecords(db, session.id)]);
@@ -154,14 +154,16 @@ async function readAttendance(db: D1Database, date: string, period: AttendancePe
   });
 }
 
-async function createAttendanceSession(db: D1Database, account: CurrentAccount, body: Record<string, unknown>): Promise<Response> {
+function readAttendanceIdentity(body: Record<string, unknown>): { date: string; period: AttendancePeriod; mode: "manual" | "geolocation" | "code" } {
   const date = readDate(body.date);
   const period = readPeriod(body.period);
   const mode = body.mode === undefined ? "manual" : body.mode;
   if (mode !== "manual" && mode !== "geolocation" && mode !== "code") throw new HttpError(400, "考勤模式无效");
-  const existing = await findSession(db, date, period);
-  if (existing && (existing.mode ?? "manual") === mode) return Response.json({ session: sessionJson(existing) });
-  if (existing && existing.mode !== "manual") throw new HttpError(409, "本场已发布签到，不能更换签到方式");
+  return { date, period, mode };
+}
+
+export function readAttendanceCreationInput(body: Record<string, unknown>) {
+  const { date, period, mode } = readAttendanceIdentity(body);
   let opensAt: string | null = null;
   let closesAt: string | null = null;
   let centerLatitude: number | null = null;
@@ -180,6 +182,15 @@ async function createAttendanceSession(db: D1Database, account: CurrentAccount, 
     centerLongitude = readCoordinate(body.centerLongitude, -180, 180);
     centerLabel = typeof body.centerLabel === "string" ? body.centerLabel.trim().slice(0, 120) || "地图选点" : "地图选点";
   }
+  return { date, period, mode, opensAt, closesAt, centerLatitude, centerLongitude, centerLabel };
+}
+
+async function createAttendanceSession(db: D1Database, account: CurrentAccount, body: Record<string, unknown>): Promise<Response> {
+  const { date, period, mode } = readAttendanceIdentity(body);
+  const existing = await findSession(db, date, period);
+  if (existing && (existing.mode ?? "manual") === mode) return Response.json({ session: sessionJson(existing) });
+  if (existing && existing.mode !== "manual") throw new HttpError(409, "本场已发布签到，不能更换签到方式");
+  const { opensAt, closesAt, centerLatitude, centerLongitude, centerLabel } = readAttendanceCreationInput(body);
   if (existing) {
     if (mode !== "geolocation") throw new HttpError(409, "该时段已有手动点名，请继续使用本场点名");
     if (existing.status !== "open") throw new HttpError(409, "已完成的点名场次不能改为定位签到");
@@ -508,6 +519,29 @@ async function deleteAttendance(db: D1Database, account: CurrentAccount, session
   return Response.json({ ok: true });
 }
 
+export async function readAttendanceExport(db: D1Database, start: string | null = null, end: string | null = null): Promise<Response> {
+      if ((start === null) !== (end === null)) throw new HttpError(400, "请同时选择导出开始和结束日期");
+      if (start && end && (readDate(start) > readDate(end))) throw new HttpError(400, "开始日期不能晚于结束日期");
+      const bounds = start && end ? " WHERE attendance_date >= ?1 AND attendance_date <= ?2" : "";
+      const query = db.prepare(`SELECT id, attendance_date AS date, period FROM attendance_sessions${bounds} ORDER BY attendance_date, period`);
+      const sessions = await (start && end ? query.bind(start, end) : query).all<{ id: string; date: string; period: AttendancePeriod }>();
+      const recordsQuery = db.prepare(`SELECT r.session_id AS sessionId, a.student_number AS studentNumber, r.status,
+        s.exam_preparation AS examPreparation, x.attendance_date AS date
+        FROM attendance_records r JOIN attendance_sessions x ON x.id = r.session_id
+        JOIN students s ON s.id = r.student_id JOIN accounts a ON a.id = s.account_id
+        ${start && end ? "WHERE x.attendance_date >= ?1 AND x.attendance_date <= ?2" : ""}`);
+      const records = await (start && end ? recordsQuery.bind(start, end) : recordsQuery).all<{ sessionId: string; studentNumber: string; status: AttendanceStatus; examPreparation: number; date: string }>();
+      const students = await db.prepare(`SELECT accounts.student_number AS studentNumber, accounts.display_name AS name,
+        students.gender, ${templateExclusionSql("?1")}
+        FROM students JOIN accounts ON accounts.id = students.account_id WHERE accounts.role = 'student' AND accounts.is_active = 1
+        ORDER BY students.attendance_order`).bind(beijingDate(new Date())).all<{ studentNumber: string; name: string; gender: string; exam_preparation: number }>();
+      return Response.json({ students: students.results.map((student) => ({ studentNumber: student.studentNumber, name: student.name,
+        gender: student.gender, excluded: student.exam_preparation === 1 })), sessions: sessions.results, records: records.results.map((record) => ({
+        sessionId: record.sessionId, studentNumber: record.studentNumber, status: record.status,
+        excluded: isAttendanceExcluded({ examPreparation: record.examPreparation === 1 }, record.date),
+      })) });
+}
+
 export async function handleAttendanceRoute(request: Request, env: Env): Promise<Response | null> {
   const response = await attendanceRoute(request, env);
   if (response) response.headers.set("Cache-Control", "private, no-store");
@@ -591,30 +625,7 @@ async function attendanceRoute(request: Request, env: Env): Promise<Response | n
       ]);
       return Response.json({ ok: true });
     }
-    if (isExport && request.method === "GET") {
-      const start = url.searchParams.get("start");
-      const end = url.searchParams.get("end");
-      if ((start === null) !== (end === null)) throw new HttpError(400, "请同时选择导出开始和结束日期");
-      if (start && end && (readDate(start) > readDate(end))) throw new HttpError(400, "开始日期不能晚于结束日期");
-      const bounds = start && end ? " WHERE attendance_date >= ?1 AND attendance_date <= ?2" : "";
-      const query = env.DB.prepare(`SELECT id, attendance_date AS date, period FROM attendance_sessions${bounds} ORDER BY attendance_date, period`);
-      const sessions = await (start && end ? query.bind(start, end) : query).all<{ id: string; date: string; period: AttendancePeriod }>();
-      const recordsQuery = env.DB.prepare(`SELECT r.session_id AS sessionId, a.student_number AS studentNumber, r.status,
-        s.exam_preparation AS examPreparation, x.attendance_date AS date
-        FROM attendance_records r JOIN attendance_sessions x ON x.id = r.session_id
-        JOIN students s ON s.id = r.student_id JOIN accounts a ON a.id = s.account_id
-        ${start && end ? "WHERE x.attendance_date >= ?1 AND x.attendance_date <= ?2" : ""}`);
-      const records = await (start && end ? recordsQuery.bind(start, end) : recordsQuery).all<{ sessionId: string; studentNumber: string; status: AttendanceStatus; examPreparation: number; date: string }>();
-      const students = await env.DB.prepare(`SELECT accounts.student_number AS studentNumber, accounts.display_name AS name,
-        students.gender, ${templateExclusionSql("?1")}
-        FROM students JOIN accounts ON accounts.id = students.account_id WHERE accounts.role = 'student' AND accounts.is_active = 1
-        ORDER BY students.attendance_order`).bind(beijingDate(new Date())).all<{ studentNumber: string; name: string; gender: string; exam_preparation: number }>();
-      return Response.json({ students: students.results.map((student) => ({ studentNumber: student.studentNumber, name: student.name,
-        gender: student.gender, excluded: student.exam_preparation === 1 })), sessions: sessions.results, records: records.results.map((record) => ({
-        sessionId: record.sessionId, studentNumber: record.studentNumber, status: record.status,
-        excluded: isAttendanceExcluded({ examPreparation: record.examPreparation === 1 }, record.date),
-      })) });
-    }
+    if (isExport && request.method === "GET") return await readAttendanceExport(env.DB, url.searchParams.get("start"), url.searchParams.get("end"));
     if (isCollection && request.method === "GET") {
       return await readAttendance(env.DB, readDate(url.searchParams.get("date")), readPeriod(url.searchParams.get("period")), !!account.readOnly);
     }

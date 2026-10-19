@@ -158,7 +158,7 @@ export async function materializeCompletionLedger(db: D1Database, now = new Date
   }
 }
 
-async function readLedger(db: D1Database): Promise<Response> {
+export async function readLedger(db: D1Database): Promise<Response> {
   const [students, blocks, marks, settings] = await Promise.all([
     ledgerStudents(db),
     db.prepare("SELECT ledger_on, source FROM completion_ledger_blocks ORDER BY ledger_on").all<LedgerBlockRow>(),
