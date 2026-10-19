@@ -11,6 +11,8 @@ type Plan = { id: string; revision: number; status: string; params: { dueAt?: st
 let f: Awaited<ReturnType<typeof evaluationFixture>>, plans: Call[], sent: string[], analysisFails: boolean, analysisMalformed: boolean, invalidPlanning: boolean;
 const a = "总结2098-10-15到2098-10-17考勤和作业完成情况，并导出考勤表";
 const b = "查询合成流程作业甲未交名单，把截止时间改到2098-10-23 20:00";
+// New protocol synthetic response, independent of the archived response sample.
+const referenceMissingReschedule = [{ name: "plan_missing", args: { objectCode: "T1" } }, { name: "plan_reschedule", args: { objectCode: "T1" } }];
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(new Date("2098-10-17T04:00:00Z"));
   f = await evaluationFixture(":memory:", workflowEvaluationCases[0]); plans = structuredClone(summaryExportReplay); sent = []; analysisFails = false; analysisMalformed = false; invalidPlanning = false;
@@ -47,13 +49,19 @@ it.each([false, true])("replays observed A two-intent shape through auth/graph/S
 it("keeps a registered single planning call compatible", async () => {
   plans = [{ name: "plan_summary_export", args: {} }]; const p = await create(); expect(p.status).toBe("succeeded"); expect(p.export?.status).toBe("prepared");
 });
+it("rejects the preserved old date-bearing B sample under the new planner contract", async () => {
+  plans = structuredClone(missingRescheduleReplay); const before = evaluationSnapshot(f.sqlite), p = await create(b);
+  expect(p.status).toBe("failed"); expect(p.error).toContain("invalid_arguments"); expect(p.confirmation).toBeUndefined();
+  expect(count("teacher_ai_commits")).toBe(0); expect(evaluationSnapshot(f.sqlite)).toEqual(before);
+  expect(p.steps).toEqual([expect.objectContaining({ tool: "plan", status: "failed" })]);
+});
 it("rejects malformed arguments even when another planning call parsed successfully", async () => {
   invalidPlanning = true; const before = evaluationSnapshot(f.sqlite), p = await create();
   expect(p.status).toBe("failed"); expect(count("teacher_ai_exports")).toBe(0); expect(count("teacher_ai_commits")).toBe(0); expect(evaluationSnapshot(f.sqlite)).toEqual(before);
   expect(f.sqlite.prepare("SELECT error_code FROM teacher_ai_events WHERE task_id=? AND event='workflow.plan.rejected'").get(p.id)?.error_code).toBe("invalid_arguments");
 });
 it.each([false, true])("merges B and commits only after owner confirmation, reverse=%s", async reverse => {
-  plans = structuredClone(missingRescheduleReplay); if (reverse) plans.reverse(); const before = evaluationSnapshot(f.sqlite), p = await create(b);
+  plans = structuredClone(referenceMissingReschedule); if (reverse) plans.reverse(); const before = evaluationSnapshot(f.sqlite), p = await create(b);
   expect(p.status).toBe("awaiting_confirmation"); expect(p.confirmation?.impact).toContain("2098-10-23"); expect(evaluationSnapshot(f.sqlite)).toEqual(before); expect(count("teacher_ai_commits")).toBe(0);
   const body = { revision: p.revision, token: p.confirmation!.token, digest: p.confirmation!.digest };
   const responses = await Promise.all([req(`/${p.id}/confirm`, body), req(`/${p.id}/confirm`, body)]); expect(responses.some(r => r.status === 200)).toBe(true); expect(responses.every(r => [200, 409].includes(r.status))).toBe(true);
@@ -62,12 +70,12 @@ it.each([false, true])("merges B and commits only after owner confirmation, reve
   expect(f.sqlite.prepare("SELECT count(*) n FROM audit_events WHERE json_extract(metadata_json,'$.teacherAiTask')=?").get(p.id)?.n).toBe(1); clean();
 });
 it("does not fill a missing owner date from a model proposal", async () => {
-  plans = structuredClone(missingRescheduleReplay); const p = await create("查询合成流程作业甲未交名单并改期");
+  plans = structuredClone(referenceMissingReschedule); const p = await create("查询合成流程作业甲未交名单并改期");
   expect(p.status).toBe("needs_input"); expect(p.params.dueAt).toBeUndefined(); expect(p.confirmation).toBeUndefined(); expect(count("teacher_ai_commits")).toBe(0);
 });
 it("accepts a date-only continuation for the same B plan without losing its queried scope", async () => {
-  plans = structuredClone(missingRescheduleReplay); const p = await create("查询合成流程作业甲未交名单并改期"); expect(p.status).toBe("needs_input");
-  plans = [{ name: "plan_reschedule", args: { objectCode: "T1", dueAt: "2098-10-24T12:00:00Z" } }, { name: "plan_missing", args: { objectCode: "T1" } }];
+  plans = structuredClone(referenceMissingReschedule); const p = await create("查询合成流程作业甲未交名单并改期"); expect(p.status).toBe("needs_input");
+  plans = [{ name: "plan_reschedule", args: { objectCode: "T1" } }, { name: "plan_missing", args: { objectCode: "T1" } }];
   const r = await req(`/${p.id}/continue`, { revision: p.revision, message: "改到2098-10-24晚上八点" }); expect(r.status).toBe(200);
   const next = (await r.json() as { plan: Plan }).plan; expect(next.status).toBe("awaiting_confirmation"); expect(next.params.dueAt).toBe("2098-10-24T12:00:00.000Z");
   expect(count("teacher_ai_commits")).toBe(0); expect(f.sqlite.prepare("SELECT count(*) n FROM teacher_ai_events WHERE task_id=? AND event='workflow.step.succeeded' AND tool='assignment_missing'").get(p.id)?.n).toBe(1);
@@ -123,7 +131,7 @@ it("does not enable multiple tool responses for the analysis specialist", async 
   plans = [{ name: "plan_summary_export", args: {} }]; analysisMalformed = true; const p = await create(); expect(p.status).toBe("failed"); expect(count("teacher_ai_exports")).toBe(0); expect(count("teacher_ai_commits")).toBe(0);
 });
 it.each(["cancel", "correct"])("invalidates B confirmation after %s", async action => {
-  plans = structuredClone(missingRescheduleReplay); const p = await create(b); expect(p.status).toBe("awaiting_confirmation");
+  plans = structuredClone(referenceMissingReschedule); const p = await create(b); expect(p.status).toBe("awaiting_confirmation");
   const body = { revision: p.revision, token: p.confirmation!.token, digest: p.confirmation!.digest };
   if (action === "correct") plans = [{ name: "plan_missing_reschedule", args: {} }];
   const r = await req(`/${p.id}/${action === "cancel" ? "cancel" : "continue"}`, action === "cancel" ? { revision: p.revision } : { revision: p.revision, params: { dueAt: "2098-10-24T12:00:00Z" } });
@@ -131,7 +139,7 @@ it.each(["cancel", "correct"])("invalidates B confirmation after %s", async acti
   expect(f.sqlite.prepare("SELECT due_at FROM assignments WHERE id='wf-a'").get()?.due_at).toBe("2098-10-20T10:00:00.000Z");
 });
 it.each(["不要改期", "不要提前截止时间"])("a previous B kind cannot override a later negated reschedule: %s", async message => {
-  plans = structuredClone(missingRescheduleReplay); const before = evaluationSnapshot(f.sqlite), p = await create(b); expect(p.status).toBe("awaiting_confirmation");
+  plans = structuredClone(referenceMissingReschedule); const before = evaluationSnapshot(f.sqlite), p = await create(b); expect(p.status).toBe("awaiting_confirmation");
   const r = await req(`/${p.id}/continue`, { revision: p.revision, message }); expect(r.status).toBe(200);
   const next = (await r.json() as { plan: Plan }).plan; expect(next.status).toBe("failed"); expect(next.confirmation).toBeUndefined();
   expect((await req(`/${p.id}/confirm`, { revision: p.revision, token: p.confirmation!.token, digest: p.confirmation!.digest })).status).toBe(409);

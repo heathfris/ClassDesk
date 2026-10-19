@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { version } from "../package.json";
 
@@ -16,7 +16,7 @@ import { useFeedback } from "./useFeedback";
 import { useStudentWorkspace } from "./useStudentWorkspace";
 import { StatusRing, TaskDot } from "./SidebarIndicators";
 import { useCardReflection } from "./useCardReflection";
-import TeacherAI from "./teacher-ai/UnifiedTeacherAI";
+import CopilotHost, { type PageCandidate } from "./teacher-ai/CopilotHost";
 
 type Account = {
   id: string;
@@ -136,6 +136,12 @@ function Dashboard({ account, onLogout, logoutError }: { account: Account; onLog
   const [changingPassword, setChangingPassword] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [teacherAIEnabled, setTeacherAIEnabled] = useState(false);
+  const [copilotOpen, setCopilotOpen] = useState(false);
+  const [copilotCandidate, setCopilotCandidate] = useState<PageCandidate | null>(null);
+  const observePage = useCallback((page: Omit<PageCandidate, 'clientContextVersion'>) => {
+    setCopilotCandidate(previous => ({ ...page, clientContextVersion: (previous?.clientContextVersion ?? 0) + 1 }));
+  }, []);
+  const referenceAssignment = useCallback((id: string, label: string) => { observePage({ page: 'assignment', candidateId: id, displayLabel: label }); setCopilotOpen(true); }, [observePage]);
   useEffect(() => {
     if (account.role !== "owner" || account.readOnly) return;
     let cancelled = false;
@@ -210,13 +216,13 @@ function Dashboard({ account, onLogout, logoutError }: { account: Account; onLog
           {view === "studentAttendance" && <StudentAttendance data={studentWorkspace.attendanceData} />}
           {view === "group" && <GroupSubmissions />}
         </>}
-        {isAdmin && view === "tasks" && <Assignments role={account.role} readOnly={readOnly} />}
+        {isAdmin && view === "tasks" && <Assignments role={account.role} readOnly={readOnly} onCopilotReference={teacherAIEnabled ? referenceAssignment : undefined} />}
         {isAdmin && view === "submissions" && <SubmissionStatus readOnly={readOnly} />}
-        {isAdmin && view === "attendance" && <Attendance readOnly={readOnly} />}
+        {isAdmin && view === "attendance" && <Attendance readOnly={readOnly} onCopilotContext={teacherAIEnabled ? observePage : undefined} />}
         {isAdmin && view === "ledger" && <CompletionLedger readOnly={readOnly} />}
         {isAdmin && view === "completion" && <StudentCompletion />}
         {isAdmin && view === "students" && <StudentManagement readOnly={readOnly} />}
-        {teacherAIEnabled && view === "teacherAI" && <TeacherAI />}
+        {teacherAIEnabled && <CopilotHost view={view} candidate={copilotCandidate && ((view === 'tasks' && copilotCandidate.page === 'assignment') || (view === 'attendance' && copilotCandidate.page === 'attendance')) ? copilotCandidate : null} open={copilotOpen} onOpen={setCopilotOpen}/>}
       </section>
       {changingPassword && <ChangePassword onClose={() => setChangingPassword(false)} />}
       {feedbackOpen && <FeedbackDialog onClose={() => setFeedbackOpen(false)} onSubmit={(description) => { void feedback.send(description, currentLabel); setFeedbackOpen(false); }} sending={feedback.status === "sending"} records={feedback.records} historyLoading={feedback.historyLoading} historyError={feedback.historyError} onHistory={() => void feedback.loadHistory()} />}

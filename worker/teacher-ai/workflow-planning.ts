@@ -1,9 +1,9 @@
 import { publicationCountKind } from "./query-language";
-import { workflowInstant } from "./workflow-time";
 import { HttpError } from "../http";
 import { z } from "zod";
-import { workflowKinds, workflowParams, type WorkflowKind, type WorkflowParams } from "./workflow-types";
+import { workflowKinds, type WorkflowKind, type WorkflowParams } from "./workflow-types";
 import type { ModelCall } from "./model";
+import { planningSchema } from "./planning-tools";
 
 export class PlanningError extends HttpError {
   constructor(readonly code: string) { super(502, `${code === "request_intent_conflict" || code === "request_parameter_conflict" ? "改期要求存在冲突，请明确是否改期及唯一截止日期和时间" : code === "incomplete_request" ? "规划未覆盖明确的查询和改期要求，请纠正后继续" : "规划校验失败"}（${code}），未执行新增步骤；请纠正需求后继续`); }
@@ -33,7 +33,7 @@ function requiresMissingReschedule(request: string, previousKind: WorkflowKind |
 }
 
 // This validates proposals only. It never dispatches a model-supplied tool list.
-export function normalizeWorkflowPlan(calls: ModelCall[], invalid: boolean, request: string, context: WorkflowParams, objectCodes: string[], previousKind: WorkflowKind | null): ModelCall {
+export function normalizeWorkflowPlan(calls: ModelCall[], invalid: boolean, request: string, context: WorkflowParams, objectCodes: string[], previousKind: WorkflowKind | null, parameterVersion?: string): ModelCall {
   if (invalid) reject("invalid_arguments");
   if (!calls.length || calls.length > 2) reject("intent_count");
   const checked = calls.map(call => {
@@ -42,9 +42,15 @@ export function normalizeWorkflowPlan(calls: ModelCall[], invalid: boolean, requ
       if (!z.object({}).strict().safeParse(call.args).success) reject("invalid_arguments");
       return { name: call.name, args: {} as WorkflowParams };
     }
-    const parsed = workflowParams.safeParse(call.args);
+    const parsed = planningSchema(call.name.slice(5) as WorkflowKind, false).safeParse(call.args);
     if (!parsed.success) return reject("invalid_arguments");
-    return { name: call.name, args: parsed.data };
+    const { parameterVersion: reference, ...params } = parsed.data as WorkflowParams & { parameterVersion?: string };
+    if (reference !== undefined && reference !== parameterVersion) reject("local_parameter_conflict");
+    for (const key of ["objectCode", "from", "to"] as const) {
+      const local = context[key], value = (params as WorkflowParams)[key];
+      if (value !== undefined && local !== undefined && value !== local) reject("local_parameter_conflict");
+    }
+    return { name: call.name, args: params as WorkflowParams };
   });
   if (/查询累计已发布(?:作业|练习|测试|任务)次数/.test(request) && (!publicationCountKind(request) || checked.length !== 1 || checked[0].name !== "plan_summary")) reject("unrequested_intent");
   const required = requiresMissingReschedule(request, previousKind);
@@ -62,19 +68,12 @@ export function normalizeWorkflowPlan(calls: ModelCall[], invalid: boolean, requ
   if (missing && ((!/未交|漏交/.test(request) && previousKind !== "missing_reschedule") || !rescheduleIntent || /(?:不|别|取消)[^，,。；;]*(?:改期|修改|改到|改截止|改期限|提前|延后)/.test(request))) reject("unrequested_write");
   const args: Record<string, unknown> = {};
   for (const call of checked) for (const [key, raw] of Object.entries(call.args)) {
-    // Registered single calls already discard model-only query ranges below
-    // the planner. Keep that projection; these fields cannot alter B's target.
-    if (completingSingle && ["from", "to", "period"].includes(key)) continue;
-    if (summary ? !["from", "to", "period"].includes(key) : !["objectCode", "dueAt"].includes(key)) reject("irrelevant_parameter");
-    let value = raw;
-    if (key === "dueAt") {
-      if (typeof raw !== "string" || !workflowInstant(raw)) reject("invalid_date");
-      value = workflowInstant(raw)!;
-    }
+    if (summary ? !["from", "to", "period"].includes(key) : key !== "objectCode") reject("irrelevant_parameter");
+    const value = raw;
     if (key === "objectCode" && !objectCodes.includes(String(value))) reject("unknown_object");
     if (args[key] !== undefined && args[key] !== value) reject("parameter_conflict");
     const local = context[key as keyof WorkflowParams];
-    if (local !== undefined && (key === "dueAt" ? new Date(local).toISOString() : local) !== value) reject("local_parameter_conflict");
+    if (local !== undefined && local !== value) reject("local_parameter_conflict");
     args[key] = value;
   }
   return { name: summary ? "plan_summary_export" : "plan_missing_reschedule", args };

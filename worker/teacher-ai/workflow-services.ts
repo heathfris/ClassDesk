@@ -6,6 +6,7 @@ import { eventStatement, scopeFor, setScope } from "./daily-audit";
 import { attendanceData, choices, readDaily, type References } from "./daily-data";
 import { queryRecords, type QueryReport } from "./business";
 import { findTask, prepare, serializeTask } from "./routes";
+import { pageContext } from "./copilot";
 import type { Workflow, WorkflowParams, WorkflowStep } from "./workflow-types";
 
 export async function loadWorkflow(env: Env, id: string) {
@@ -104,7 +105,11 @@ export async function workflowView(env: Env, request: Request, id: string) {
   const turns = (await env.DB.prepare("SELECT generation,params_json FROM teacher_ai_workflow_steps WHERE workflow_id=? AND ordinal=0 ORDER BY generation DESC LIMIT 40").bind(id).all<{ generation: number; params_json: string }>()).results.reverse();
   const messages = turns.map(turn => ({ generation: turn.generation, text: String(JSON.parse(turn.params_json).request) }));
   if (!messages.length) messages.push({ generation: w.generation, text: w.request_safe });
+  const context = w.copilot_context_id ? await pageContext(env, request, w.copilot_context_id, false) : undefined;
+  const actualChoice = p.objectCode ? allChoices.find(choice => choice.code === p.objectCode) : undefined;
+  const actualLabel = context?.page === "assignment" ? actualChoice ? `${actualChoice.label}${actualChoice.date ? ` · ${actualChoice.date}` : ""}` : "作业 · 待选择任务" : `考勤 · ${p.from ?? "待补充"} 至 ${p.to ?? "待补充"} · ${p.period === "morning" ? "上午" : p.period === "afternoon" ? "下午" : "全部时段"}`;
   return { messages, id, revision: task.revision, status: task.status, kind: w.kind, params: p, needs: JSON.parse(w.needs_json),
+    ...(context ? { context: { ...context, label: actualLabel } } : {}),
     choices: allChoices.filter(c => !mentioned.length || mentioned.includes(c.code)),
     steps: rows.map(row => ({ id: row.id, tool: row.tool, label: row.label, status: row.status, params: JSON.parse(row.params_json), result: row.result_json ? JSON.parse(row.result_json) : undefined })),
     ...(serialized.confirmation ? { confirmation: serialized.confirmation } : {}),

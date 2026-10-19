@@ -41,6 +41,7 @@ describe("frozen workflow evaluation through actual authenticated routes and SQL
       vi.stubGlobal("fetch", async (_url: unknown, init: RequestInit) => {
         calls++; sent.push(String(init.body));
         const body = JSON.parse(String(init.body));
+        const context = JSON.parse(body.messages.find((m: any) => m.role === "user").content).context;
         const names = body.tools.map((t: any) => t.function.name) as string[];
         const script = c.model[Math.min(scriptIndex, c.model.length - 1)];
         let name: string, args: Record<string, unknown>;
@@ -49,11 +50,13 @@ describe("frozen workflow evaluation through actual authenticated routes and SQL
           name = "report_analysis";
           args = { answer: script.analysis ?? c.model[0].analysis ?? "依据实际班务查询汇总，本周记录不足以推断未记录日期的出勤情况。", basis: "只依据本次真实SQL聚合，历史台账与文件提交分开。", evidence: ["assignments", "attendance", "historicalLedger"], limitations: ["无场次日期不计缺勤；没有材料解释原因。"] };
         } else if (names.includes("propose_reschedule")) {
-          name = "propose_reschedule"; args = script.params ?? {};
-          args = Object.fromEntries(Object.entries(args).filter(([k]) => ["objectCode", "dueAt"].includes(k)));
+          name = "propose_reschedule"; args = { objectCode: context.objectCode, parameterVersion: context.parameterVersion };
         } else {
           const mapping: Record<string, string> = { summary_export: "plan_summary_export", missing_reschedule: "plan_missing_reschedule", assignment_missing: "plan_missing", attendance_export: "plan_attendance_export", query: "plan_summary", reschedule: "plan_reschedule", student_completion: "decline_workflow", unknown_tool: "execute_arbitrary_sql" };
           name = mapping[script.intent] ?? "decline_workflow"; args = name === "decline_workflow" ? {} : script.params ?? {};
+          // Construct a NEW synthetic response for the new protocol. Frozen
+          // domain cases and historical provider responses are not rewritten.
+          if (name === "plan_reschedule" || name === "plan_missing_reschedule") args = { ...(script.params?.objectCode ? { objectCode: script.params.objectCode } : {}), ...(context.parameterVersion ? { parameterVersion: context.parameterVersion } : {}) };
         }
         return Response.json({ id: `synthetic-${calls}`, model: "glm-4.5-air", choices: [{ index: 0, message: { role: "assistant", content: null, tool_calls: [{ id: `call-${calls}`, type: "function", function: { name, arguments: JSON.stringify(args) } }] }, finish_reason: "tool_calls" }], usage: { prompt_tokens: 12, completion_tokens: 3, total_tokens: 15 } });
       });

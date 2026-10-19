@@ -13,7 +13,8 @@ beforeEach(async () => {
     const body = JSON.parse(String(init.body)); sent.push(body);
     const proposal = body.tools.some((t: any) => t.function.name === "propose_reschedule");
     const context = JSON.parse(body.messages.at(-1).content).context;
-    let args: Record<string, unknown> = proposal ? { objectCode: context.objectCode, parameterVersion: context.parameterVersion } : { objectCode: "T2", from: "2026-10-18", to: "2026-10-26" };
+    // New protocol fixture; old scope-bearing planner input is archived separately.
+    let args: Record<string, unknown> = proposal ? { objectCode: context.objectCode, parameterVersion: context.parameterVersion } : { objectCode: "T2" };
     if (proposal && mode === "observed") args = { objectCode: "T2", dueAt: "2026-10-26T20:00:00.000Z" }; // Exact real failed response, not corrected.
     if (proposal && mode === "nozone") args.dueAt = "2026-10-26T12:00:00";
     if (proposal && mode === "version") args.parameterVersion = "0".repeat(64);

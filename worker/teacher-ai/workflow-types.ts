@@ -9,5 +9,6 @@ export type Workflow = {
   id: string; owner_id: string; session_id: string; graph_thread_id: string; generation: number;
   kind: WorkflowKind | null; request_safe: string; params_json: string; refs_json: string; needs_json: string;
   created_at: string; updated_at: string;
+  copilot_context_id?: string | null;
 };
 export type WorkflowStep = { id: string; workflow_id: string; generation: number; ordinal: number; tool: string; label: string; status: string; cache_key: string; params_json: string; result_json: string | null; artifact_task_id: string | null; export_id: string | null };

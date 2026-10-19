@@ -11,6 +11,7 @@ import { resolutionParams, type Workflow, type WorkflowParams } from "./workflow
 import { confirm, findTask } from "./routes";
 import { loadWorkflow, workflowAccess, workflowView } from "./workflow-services";
 import { runWorkflowGraph } from "./workflow-graph";
+import { pageContext, pageParameters, syntheticCopilot, syntheticCopilotText } from "./copilot";
 
 const revision = z.number().int().nonnegative();
 const message = z.string().trim().min(1).max(2000);
@@ -19,23 +20,25 @@ const hasCommit = (env: Env, id: string) => env.DB.prepare("SELECT task_id FROM 
 function invalidate(env: Env, id: string) {
   return env.DB.prepare("UPDATE teacher_ai_exports SET status='invalidated' WHERE task_id IN(SELECT artifact_task_id FROM teacher_ai_workflow_steps WHERE workflow_id=?) AND status NOT IN('invalidated','expired')").bind(id);
 }
-async function interpret(env: Env, raw: string, refs: References, previous: WorkflowParams = {}) {
-  const input = await projectInput(raw, env.DB);
+async function interpret(env: Env, raw: string, refs: References, previous: WorkflowParams = {}, copilot = false) {
+  const synthetic = copilot && await syntheticCopilot(env);
+  const input = synthetic ? { text: await syntheticCopilotText(env, raw, refs), privateInputRequired: false, requiresPrivateForm: false } : await projectInput(raw, env.DB);
   if (input.privateInputRequired || input.requiresPrivateForm || !input.text) throw new HttpError(400, "这段表述包含未知私密内容，请改用对象选择与日期卡，或分步描述班务");
   const fresh = await references(env.DB), map = new Map(Object.entries(fresh).map(([code, ref]) => [code, Object.keys(refs).find(k => refs[k].kind === ref.kind && refs[k].id === ref.id)!]));
-  const text = input.text.replace(/\[([ST]\d+(?:\/[ST]\d+)*)\]/g, (_, codes: string) => `[${codes.split("/").map(code => map.get(code) ?? code).join("/")}]`);
+  const text = synthetic ? input.text : input.text.replace(/\[([ST]\d+(?:\/[ST]\d+)*)\]/g, (_, codes: string) => `[${codes.split("/").map(code => map.get(code) ?? code).join("/")}]`);
   const params = { ...previous }, candidates = [...new Set([...text.matchAll(/\[(T\d+(?:\/T\d+)*)\]/g)].flatMap(m => m[1].split("/")))];
   if (candidates.length === 1) params.objectCode = candidates[0];
   if (candidates.length > 1) delete params.objectCode;
   // A deadline is a separate parameter: never use it to change a query range.
-  if (!/截止|改期|改到/.test(text) || /考勤|总结|完成情况/.test(text)) Object.assign(params, queryRange(text) ?? {});
+  if ((!copilot || !params.objectCode) && (!/截止|改期|改到/.test(text) || /考勤|总结|完成情况/.test(text))) Object.assign(params, queryRange(text) ?? {});
   if (publicationCountKind(text)) {
     delete params.period; delete params.objectCode; delete params.dueAt;
     if (unboundedPublicationCount(text)) { delete params.from; delete params.to; }
   }
-  const dueAt = workflowDue(text);
+  const conflictingDates = new Set(text.match(/\d{4}-\d{2}-\d{2}|今天|明天|后天|(?:下周|本周|周|星期)[一二三四五六日天]/g)).size > 1;
+  const dueAt = copilot && conflictingDates ? undefined : workflowDue(text);
   if (dueAt) params.dueAt = dueAt;
-  else if (/截止|改期|改到/.test(text)) delete params.dueAt;
+  else if (copilot || /截止|改期|改到/.test(text)) delete params.dueAt;
   const period = attendancePeriod(text);
   if (period === null || period === "ask") delete params.period;
   else if (period) params.period = period;
@@ -62,14 +65,15 @@ export async function handleWorkflowRoute(request: Request, env: Env, owner: { i
     return Response.json({ plans: await Promise.all(rows.results.map(r => workflowView(env, request, r.id))) }, { headers: { "Cache-Control": "private, no-store" } });
   }
   if (path === "" && request.method === "POST") {
-    const body = parsed(z.object({ message }).strict(), await readJsonObject(request));
-    const refs = await references(env.DB), input = await interpret(env, body.message, refs), id = crypto.randomUUID(), now = nowISO();
+    const body = parsed(z.object({ message, contextRef: z.string().optional() }).strict(), await readJsonObject(request));
+    const page = body.contextRef ? await pageContext(env, request, body.contextRef) : undefined;
+    const refs = await references(env.DB), input = await interpret(env, body.message, refs, page ? pageParameters(page, refs) : {}, !!page), id = crypto.randomUUID(), now = nowISO();
     const active = await env.DB.prepare("SELECT id FROM teacher_ai_tasks WHERE owner_id=? AND status IN('planning','executing')").bind(owner.id).all<{ id: string }>();
     for (const row of active.results) await findTask(env, row.id, owner.id);
     setScope(request, { taskId: id });
     try { await env.DB.batch([
       env.DB.prepare("INSERT INTO teacher_ai_tasks(id,owner_id,status,lease_until,attempt,created_at,updated_at) SELECT ?,?,'planning',?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM teacher_ai_tasks WHERE owner_id=? AND status='cancelled' AND lease_until>?)").bind(id, owner.id, new Date(Date.now() + 120000).toISOString(), crypto.randomUUID(), now, now, owner.id, now),
-      env.DB.prepare("INSERT INTO teacher_ai_workflows(id,owner_id,session_id,graph_thread_id,request_safe,params_json,refs_json,needs_json,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)").bind(id, owner.id, scopeFor(request).sessionId!, id, input.text, JSON.stringify(input.params), JSON.stringify(refs), JSON.stringify(input.needs), now, now),
+      env.DB.prepare(`INSERT INTO teacher_ai_workflows(id,owner_id,session_id,graph_thread_id,request_safe,params_json,refs_json,needs_json,created_at,updated_at${page ? ",copilot_context_id" : ""}) VALUES (?,?,?,?,?,?,?,?,?,?${page ? ",?" : ""})`).bind(id, owner.id, scopeFor(request).sessionId!, id, input.text, JSON.stringify(input.params), JSON.stringify(refs), JSON.stringify(input.needs), now, now, ...(page ? [page.id] : [])),
       eventStatement(env, request, { event: "workflow.created", status: "planning", params: input.params }),
     ]); } catch { throw new HttpError(409, "本账号已有执行中任务，请先回查"); }
     await runWorkflowGraph(env, request, await loadWorkflow(env, id), "start");
@@ -85,6 +89,7 @@ export async function handleWorkflowRoute(request: Request, env: Env, owner: { i
   if (request.method !== "POST") throw new HttpError(405, "请求方法无效");
   if (match[2] === "confirm") {
     const body = parsed(z.object({ revision, token: z.string(), digest: z.string() }).strict(), await readJsonObject(request));
+    if (w.copilot_context_id && !await hasCommit(env, w.id)) await pageContext(env, request, w.copilot_context_id);
     const final = await confirm(env, request, task, body);
     if (final.status !== "succeeded") throw new HttpError(409, "执行失败，业务与审计未提交；请回查后恢复未完成步骤");
     if (await hasCommit(env, w.id)) await runWorkflowGraph(env, request, w, "confirmed");
@@ -96,16 +101,25 @@ export async function handleWorkflowRoute(request: Request, env: Env, owner: { i
   }
   const isContinue = match[2] === "continue";
   const raw = await readJsonObject(request);
-  const body = isContinue ? parsed(z.object({ revision, message: message.optional(), params: resolutionParams.optional() }).strict().refine(b => Boolean(b.message) !== Boolean(b.params)), raw) : { ...parsed(z.object({ revision }).strict(), raw), message: undefined, params: undefined };
+  const body = isContinue ? parsed(z.object({ revision, message: message.optional(), params: resolutionParams.optional(), contextRef: z.string().optional() }).strict().refine(b => Boolean(b.message) !== Boolean(b.params)), raw) : { ...parsed(z.object({ revision }).strict(), raw), message: undefined, params: undefined, contextRef: undefined };
   if (task.revision !== body.revision) throw new HttpError(409, "计划已变化，请刷新后补充");
   if (await hasCommit(env, w.id)) { if (!isContinue) return reply(await workflowView(env, request, w.id)); throw new HttpError(409, "已执行的步骤不能修改或撤销，请新建需求"); }
   if (!isContinue && task.status === "succeeded") return reply(await workflowView(env, request, w.id));
   if (["planning", "executing", "cancelled"].includes(task.status)) throw new HttpError(409, "计划正在执行或已经取消，请回查");
   if (!isContinue && task.status === "needs_input") return reply(await workflowView(env, request, w.id));
   let params: WorkflowParams = JSON.parse(w.params_json), text = w.request_safe, needs: string[] = JSON.parse(w.needs_json);
+  const contextId = body.contextRef ?? w.copilot_context_id;
+  const page = contextId ? await pageContext(env, request, contextId) : undefined;
+  if (body.contextRef && page) {
+    // Only an explicit reference changes the bound page. Never carry a prior
+    // object's deadline or range across a rebind.
+    params = pageParameters(page, JSON.parse(w.refs_json));
+    needs = [];
+    if (!body.message) text = page.page === "assignment" ? "查询作业未交名单" : "查询考勤";
+  }
   const oldNeeds = [...needs]; let pureParameters = false;
   if ("message" in body && body.message) {
-    const input = await interpret(env, body.message, JSON.parse(w.refs_json), params);
+    const input = await interpret(env, body.message, JSON.parse(w.refs_json), params, !!contextId);
     if (/^(?:算了[，,。\s]*)?(?:不要改了|取消|算了)[。\s]*$/.test(input.text)) { await cancel(env, request, w, task.revision); return reply(await workflowView(env, request, w.id)); }
     text = input.text; params = input.params; needs = input.needs;
   }
@@ -116,7 +130,7 @@ export async function handleWorkflowRoute(request: Request, env: Env, owner: { i
     params = { ...params, ...values, ...(values.dueAt ? { dueAt: workflowInstant(values.dueAt)! } : {}) } as WorkflowParams;
     if (values.period === null) delete params.period;
     needs = needs.filter(key => !(key in values));
-    pureParameters = task.status === "needs_input" && Object.keys(values).every(key => oldNeeds.includes(key));
+    pureParameters = !body.contextRef && task.status === "needs_input" && Object.keys(values).every(key => oldNeeds.includes(key));
   }
   checkBudget(task);
   const retry = !isContinue && task.status === "failed" && !task.confirmation_token;
@@ -129,6 +143,7 @@ export async function handleWorkflowRoute(request: Request, env: Env, owner: { i
       env.DB.prepare("INSERT INTO teacher_ai_transaction_gate(nonce,ok) VALUES (?,(SELECT count(*) FROM teacher_ai_tasks WHERE id=? AND attempt=?))").bind(nonce, w.id, nonce),
       ...(!reuse ? [env.DB.prepare("INSERT INTO teacher_ai_tasks(id,owner_id,status,action,created_at,updated_at) VALUES (?,?,'succeeded','query',?,?)").bind(thread, owner.id, now, now)] : []),
       env.DB.prepare("UPDATE teacher_ai_workflows SET generation=?,graph_thread_id=?,request_safe=?,params_json=?,needs_json=?,updated_at=? WHERE id=?").bind(generation, thread, text, JSON.stringify(params), JSON.stringify(needs), now, w.id),
+      ...(contextId ? [env.DB.prepare(`UPDATE teacher_ai_workflows SET copilot_context_id=?${body.contextRef ? ",kind=NULL" : ""} WHERE id=?`).bind(contextId, w.id)] : []),
       invalidate(env, w.id),
       eventStatement(env, request, { event: isContinue ? "workflow.corrected" : "workflow.resumed", status: "planning", params, revision: task.revision + 1 }),
       env.DB.prepare("DELETE FROM teacher_ai_transaction_gate WHERE nonce=?").bind(nonce),

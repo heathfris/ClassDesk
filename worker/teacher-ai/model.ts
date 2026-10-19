@@ -3,6 +3,8 @@ import type { StructuredToolInterface } from "@langchain/core/tools";
 import { HttpError } from "../http";
 import { assertModelIntent, authorize, nowISO } from "./security";
 import { dailyAvailable, eventStatement, setScope } from "./daily-audit";
+import { syntheticCopilot } from "./copilot";
+import { copilotInstructions } from "./copilot-planning";
 
 export type Specialist = "queryAnalyst" | "operationPlanner";
 export type ModelCall = { name: string; args: Record<string, unknown> };
@@ -13,7 +15,9 @@ export async function invokeSpecialist<T>(
   normalizeWorkflowPlan?: (calls: ModelCall[], invalid: boolean) => Promise<ModelCall>,
 ): Promise<T> {
   await authorize(request, env);
-  assertModelIntent((input as { request?: unknown })?.request);
+  const copilot = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='teacher_ai_copilot_contexts'").first()
+    && await env.DB.prepare("SELECT id FROM teacher_ai_workflows WHERE id=? AND copilot_context_id IS NOT NULL").bind(taskId).first();
+  if (!(copilot && await syntheticCopilot(env))) assertModelIntent((input as { request?: unknown })?.request);
   if (!env.GLM_API_KEY) throw new HttpError(503, "GLM 待实连：缺少服务端 API Key");
   const start = Date.now();
   const changed = await env.DB.prepare("UPDATE teacher_ai_tasks SET model_calls=model_calls+1 WHERE id=? AND owner_id=? AND status='planning' AND model_calls<8 AND active_ms<120000 AND lease_until>?")
@@ -31,7 +35,7 @@ export async function invokeSpecialist<T>(
     // Keep strict single-action dispatch by default. Only the finite workflow
     // planning node supplies a validator for multiple planning proposals.
     const response = await model.bindTools(tools, { tool_choice: "auto", parallel_tool_calls: false }).invoke([
-      { role: "system", content: system }, { role: "user", content: JSON.stringify(input) },
+      { role: "system", content: system + (copilot ? `\n${copilotInstructions}` : "") }, { role: "user", content: JSON.stringify(input) },
     ], { callbacks: [], signal: AbortSignal.timeout(remaining) });
     tokens = response.usage_metadata?.total_tokens ?? 0;
     actualModel = String(response.response_metadata?.model_name ?? response.response_metadata?.model ?? env.GLM_MODEL ?? "glm-4.5-air");

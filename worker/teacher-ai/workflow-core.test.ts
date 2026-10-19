@@ -13,7 +13,8 @@ beforeEach(async () => {
     INSERT INTO attendance_records(session_id,student_id,status,marked_at) VALUES ('workflow-session','student-1','present','now');`);
   vi.stubGlobal("fetch", async (_url: unknown, init: RequestInit) => {
     sent.push(String(init.body)); const body = JSON.parse(String(init.body)), names = body.tools.map((t: any) => t.function.name);
-    let name = mode, args: unknown = { from: "2098-10-15", to: "2098-10-17" };
+    // New protocol fixture: write planning has no query range fields.
+    let name = mode, args: unknown = /reschedule$|missing$/.test(mode) ? {} : { from: "2098-10-15", to: "2098-10-17" };
     if (names.includes("report_analysis")) { name = "report_analysis"; const data = JSON.parse(body.messages.find((m: any) => m.role === "user").content).data; args = { answer: `${data.from}至${data.to}，快照应交${data.metrics.expected}，真实提交${data.metrics.submitted}。`, basis: data.definitions.expected, evidence: ["assignments", "attendance"], limitations: ["缺少记录不推断原因"] }; }
     else if (names.includes("propose_reschedule")) { name = "propose_reschedule"; args = {}; }
     return Response.json({ model: "glm-4.5-air", choices: [{ message: { role: "assistant", content: null, tool_calls: [{ id: "workflow", type: "function", function: { name, arguments: JSON.stringify(args) } }] }, finish_reason: "tool_calls" }], usage: { total_tokens: 12 } });

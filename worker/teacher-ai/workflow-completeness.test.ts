@@ -60,7 +60,7 @@ it.each([false, true])("requires an explicit object choice instead of trusting t
 });
 it.each([
   { text: input, args: { objectCode: "T2" }, code: "local_parameter_conflict" },
-  { text: input, args: { dueAt: "2098-10-24T12:00:00Z" }, code: "local_parameter_conflict" },
+  { text: input, args: { dueAt: "2098-10-24T12:00:00Z" }, code: "invalid_arguments" },
   { text: "查询合成流程作业甲未交名单，不要改期，然后改到2098-10-23晚上八点", args: {}, code: "request_intent_conflict" },
   { text: "查询合成流程作业甲未交名单并改到2098-10-23 20:00或2098-10-24 20:00", args: {}, code: "request_parameter_conflict" },
 ])("pauses a conflicting request or proposal: $code", async c => {

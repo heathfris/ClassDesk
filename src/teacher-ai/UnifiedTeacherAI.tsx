@@ -3,6 +3,7 @@ import TeacherAI, { ConfirmationCard, ShanghaiDateTimeInput } from './TeacherAI'
 import Result from './Result';
 import { DailyExportCard, downloadDailyExport, type ExportCard } from './DailyExport';
 import './unified-teacher-ai.css';
+import type { PageCandidate } from './CopilotHost';
 
 type Params = { from?: string; to?: string; period?: string | null; objectCode?: string; dueAt?: string };
 type Plan = {
@@ -14,9 +15,10 @@ type Plan = {
   export?: ExportCard; summary?: Record<string, unknown>;
   missing?: { title: string; expected: number; submitted: number; rows: { code: string; name: string; groupNumber: number }[]; detailUnavailable?: boolean };
   error?: string; modelCalls: number; tokens: number; activeMs: number;
+  context?: PageCandidate & { id: string; label: string; expiresAt: string };
 };
 const statusLabels: Record<string, string> = { planning: '规划中', pending: '待处理', running: '执行中', needs_input: '待补充', awaiting_confirmation: '待确认', executing: '执行中', succeeded: '已完成', failed: '失败', cancelled: '已取消', uncertain: '待回查', skipped: '已跳过' };
-const titles: Record<string, string> = { summary_export: '情况汇总与考勤表', missing_reschedule: '未交查询与作业改期', missing: '未交名单查询', attendance_export: '考勤表导出', summary: '班务情况汇总' };
+const titles: Record<string, string> = { summary_export: '情况汇总与考勤表', missing_reschedule: '未交查询与作业改期', reschedule: '作业改期', missing: '未交名单查询', attendance_export: '考勤表导出', summary: '班务情况汇总' };
 const evidenceLabels: Record<string, string> = { assignments: '任务提交记录', attendance: '考勤记录', historicalLedger: '历史台账' };
 const terminal = (plan: Plan) => ['succeeded', 'cancelled'].includes(plan.status);
 const keyOf = (plan: Plan) => `${plan.id}:${plan.revision}`;
@@ -44,14 +46,15 @@ function MissingFields({ plan, busy, onEdit, onSubmit }: { plan: Plan; busy: boo
   </form>;
 }
 
-export default function UnifiedTeacherAI() {
+export default function UnifiedTeacherAI({ embedded = false, candidate = null }: { embedded?: boolean; candidate?: PageCandidate | null }) {
   const [capability, setCapability] = useState<{ enabled: boolean; modelAvailable: boolean } | null>(null);
   const [plans, setPlans] = useState<Plan[]>([]), [plan, setPlan] = useState<Plan | null>(null);
   const [message, setMessage] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState(''), [notice, setNotice] = useState('');
   const [compatibilityOpen, setCompatibilityOpen] = useState(false), [lookedUp, setLookedUp] = useState(false), [dirty, setDirty] = useState(false);
   const [now, setNow] = useState(Date.now());
+  const [context, setContext] = useState<Plan['context']>();
   const invalidated = useRef(new Set<string>());
-  const install = (next: Plan) => { setPlan(next); setPlans(previous => [next, ...previous.filter(item => item.id !== next.id)]); setDirty(invalidated.current.has(keyOf(next))); setLookedUp(false); };
+  const install = (next: Plan) => { setPlan(next); setContext(next.context); setPlans(previous => [next, ...previous.filter(item => item.id !== next.id)]); setDirty(invalidated.current.has(keyOf(next))); setLookedUp(false); };
   const invalidate = () => { if (plan && !terminal(plan)) { invalidated.current.add(keyOf(plan)); setDirty(true); } };
   async function lookup(id: string) { const data = await api<{ plan: Plan }>(`/workflows/${encodeURIComponent(id)}`); install(data.plan); setLookedUp(true); }
   async function run(work: () => Promise<void>, mutation = false) {
@@ -71,7 +74,7 @@ export default function UnifiedTeacherAI() {
   useEffect(() => { let active = true; void (async () => {
     try {
       const cap = await api<{ enabled: boolean; modelAvailable: boolean }>('/capability'); if (!active) return; setCapability(cap); if (!cap.enabled) return;
-      const data = await api<{ plans: Plan[] }>('/workflows'); if (!active) return; setPlans(data.plans); if (data.plans[0]) setPlan(data.plans[0]);
+      const data = await api<{ plans: Plan[] }>('/workflows'); if (!active) return; setPlans(data.plans); if (data.plans[0]) { setPlan(data.plans[0]); setContext(data.plans[0].context); }
     } catch (cause) { if (active) setError(cause instanceof Error ? cause.message : '加载失败'); }
   })(); return () => { active = false; }; }, []);
   useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(timer); }, []);
@@ -80,15 +83,24 @@ export default function UnifiedTeacherAI() {
   const confirmation = plan?.status === 'awaiting_confirmation' && !dirty && plan.confirmation && Date.parse(plan.confirmation.expiresAt) > now ? plan.confirmation : null;
   async function submit() {
     const text = message.trim(); if (!text) return;
-    const data = continuing ? await api<{ plan: Plan }>(`/workflows/${encodeURIComponent(plan!.id)}/continue`, { revision: plan!.revision, message: text }) : await api<{ plan: Plan }>('/workflows', { message: text });
+    const data = continuing ? await api<{ plan: Plan }>(`/workflows/${encodeURIComponent(plan!.id)}/continue`, { revision: plan!.revision, message: text }) : await api<{ plan: Plan }>('/workflows', { message: text, ...(context ? { contextRef: context.id } : {}) });
     install(data.plan); setMessage('');
   }
   async function mutate(action: string, body: Record<string, unknown> = {}) { if (!plan) return; const data = await api<{ plan: Plan }>(`/workflows/${encodeURIComponent(plan.id)}/${action}`, { revision: plan.revision, ...body }); install(data.plan); }
+  async function referencePage() {
+    if (!candidate) return;
+    const { displayLabel: _displayLabel, ...pageInput } = candidate;
+    const data = await api<{ context: NonNullable<Plan['context']> }>('/copilot/context', pageInput);
+    if (continuing) {
+      invalidate(); await mutate('continue', { contextRef: data.context.id, params: {} });
+    } else { setPlan(null); setContext(data.context); setMessage(''); }
+  }
   return <section className="teacher-ai unified-teacher-ai" aria-label="教师 AI 助理">
-    <div className="teacher-ai-heading"><div><h2>教师办事助理</h2><p>描述要完成的事，按进度补充、确认和查看结果。日期与时间按北京时间（Asia/Shanghai）。</p></div><button disabled={busy} onClick={() => { setPlan(null); setMessage(''); setError(''); setNotice(''); }}>新对话</button></div>
+    <div className="teacher-ai-heading"><div><h2>教师办事助理</h2><p>日期与时间按北京时间。查询直接办理，修改须本人确认。</p></div><button disabled={busy} onClick={() => { setPlan(null); setContext(undefined); setMessage(''); setError(''); setNotice(''); }}>新对话</button></div>
     {error && <p className="error" role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
     {!capability ? <p>正在检查可用性…</p> : !capability.enabled ? <p>当前账号未启用教师 AI 助理。</p> : <>
       {!capability.modelAvailable && <p className="teacher-ai-notice">模型待实连：尚未配置可用服务，普通班务功能不受影响。</p>}
+      {(candidate || context) && <div className="copilot-context" aria-label="办理对象与范围"><p><strong>正在办理：</strong>{context?.label ?? '尚未引用页面'}</p>{context && !embedded && <p>明确指定的任务优先，修改前请核对确认卡。</p>}{candidate && <><p>当前页面：{candidate.displayLabel ?? (candidate.page === 'assignment' ? '作业' : '考勤')}{candidate.filters && ` · ${candidate.filters.from} 至 ${candidate.filters.to}`}</p><button disabled={busy} onClick={() => void run(referencePage, true)}>引用当前页面</button></>}</div>}
       {plans.length > 0 && <details className="chat-history"><summary>历史对话</summary><label>恢复办事计划<select disabled={busy} value={plan?.id ?? ''} onChange={event => { setMessage(''); void run(() => lookup(event.target.value)); }}><option value="" disabled>选择一段历史对话</option>{plans.map((item, index) => <option key={item.id} value={item.id}>{titles[item.kind] ?? '班务计划'} · {statusLabel(item)} · {index + 1}</option>)}</select></label></details>}
       <div className="chat-thread" role="log" aria-label="对话记录">
       {!plan && <p className="chat-welcome">今天想处理什么班务？可以直接查询、汇总，或准备考勤表。</p>}
@@ -124,7 +136,7 @@ export default function UnifiedTeacherAI() {
         <label>办事需求<textarea rows={2} value={message} disabled={busy} onChange={event => { setMessage(event.target.value); invalidate(); }} placeholder="例如：总结本周考勤和作业完成情况，并导出本周考勤表"/></label>
         <button aria-label={continuing ? '继续办事' : '开始办事'} className="primary" disabled={busy || !capability.modelAvailable || !message.trim()}>发送</button>
       </form>
-      <details className="workflow-compatibility" onToggle={event => setCompatibilityOpen(event.currentTarget.open)}><summary>手动兼容入口</summary>{compatibilityOpen && <TeacherAI/>}</details>
+      {!embedded && <details className="workflow-compatibility" onToggle={event => setCompatibilityOpen(event.currentTarget.open)}><summary>手动兼容入口</summary>{compatibilityOpen && <TeacherAI/>}</details>}
     </>}
   </section>;
 }

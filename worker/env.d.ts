@@ -9,6 +9,8 @@ interface Env extends Pick<RuntimeBindings, "DB" | "SUBMISSIONS"> {
   GLM_API_BASE_URL?: string;
   GLM_MODEL?: string;
   TEACHER_AI_OWNER_ID?: string;
+  /** Local HTTP-fixture runner only; never configured in TEST/production. */
+  TEACHER_AI_COPILOT_SYNTHETIC?: string;
   FEEDBACK_GITHUB_TOKEN?: string;
   FEEDBACK_GITHUB_REPOSITORY?: string;
   FEEDBACK_REVIEW_SECRET?: string;

@@ -106,6 +106,11 @@ export async function confirm(env: Env, request: Request, row: TaskRow, body: Pa
   }
   if (body.token !== row.confirmation_token || body.digest !== row.confirmation_digest || body.revision !== row.revision || Object.keys(body).some((k) => !["token", "digest", "revision"].includes(k))) throw new HttpError(409, "确认参数已变化，请重新生成确认卡");
   if (row.status === "succeeded") { await recordEvent(env, request, { event: "confirmation.replayed", tool: row.action!, revision: row.revision, receiptId: row.id }); return row; }
+  const copilot = await import("./copilot");
+  if (await copilot.copilotAvailable(env)) {
+    const binding = await env.DB.prepare("SELECT copilot_context_id FROM teacher_ai_workflows WHERE id=?").bind(row.id).first<{ copilot_context_id: string | null }>();
+    if (binding?.copilot_context_id) await copilot.pageContext(env, request, binding.copilot_context_id);
+  }
   if (row.status !== "awaiting_confirmation") throw new HttpError(409, "任务正在执行或已失效，请先回查");
   if (!row.confirmation_expires || row.confirmation_expires <= nowISO()) throw new HttpError(410, "确认已过期，请重新核对参数");
   if (row.active_ms >= 120000) throw new HttpError(409, "本任务达到执行上限，请分步创建新任务");
@@ -146,6 +151,7 @@ export async function handleTeacherAIRoute(request: Request, env: Env): Promise<
       await recordEvent(env, request, { event: "request.accepted" });
     }
     const reply = (value: unknown, status = 200) => Response.json(value, { status, headers: { "Cache-Control": "private, no-store" } });
+    if (path === "/api/teacher-ai/copilot/context" && request.method === "POST") return await (await import("./copilot")).createPageContext(env, request);
     if (path.startsWith("/api/teacher-ai/workflows")) return await (await import("./workflow-routes")).handleWorkflowRoute(request, env, owner);
     const daily = await handleDailyRoute(request, env, owner);
     if (daily) return daily;
