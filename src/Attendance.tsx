@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import AttendanceMap, { type MapCenter } from "./AttendanceMap";
 import { buildDefaultAttendanceWorkbook, type AttendanceExportData } from "./attendanceExcel";
+import type { PageCandidate } from "./teacher-ai/CopilotHost";
 
 const DEFAULT_CENTER = { latitude: "36.713892", longitude: "119.177800", label: "潍坊学院天一楼教室签到点" };
 
@@ -119,7 +120,7 @@ function CheckInForm({
   </div>;
 }
 
-export default function Attendance({ readOnly = false }: { readOnly?: boolean }) {
+export default function Attendance({ readOnly = false, onCopilotContext }: { readOnly?: boolean; onCopilotContext?: (page: Omit<PageCandidate, 'clientContextVersion'>) => void }) {
   const [date, setDate] = useState(currentBeijingDate);
   const [period, setPeriod] = useState<AttendancePeriod>("morning");
   const [session, setSession] = useState<AttendanceSession | null>(null);
@@ -138,6 +139,7 @@ export default function Attendance({ readOnly = false }: { readOnly?: boolean })
   const [exportEnd, setExportEnd] = useState("");
   const [opensAt, setOpensAt] = useState("");
   const [closesAt, setClosesAt] = useState("");
+  useEffect(() => { onCopilotContext?.({ page: 'attendance', filters: { from: date, to: date, period } }); }, [date, period, onCopilotContext]);
 
   async function load(selectedDate = date, selectedPeriod = period) {
     setLoading(true);

@@ -11,11 +11,16 @@
     "db:seed:local": "wrangler d1 execute classdesk --local --file=dev/seed.sql"
   },
   "dependencies": {
+    "@langchain/core": "^1.2.18",
+    "@langchain/langgraph": "^1.5.0",
+    "@langchain/langgraph-checkpoint": "^1.2.0",
+    "@langchain/openai": "^1.6.2",
     "aws4fetch": "^1.0.20",
     "exceljs": "^4.4.0",
     "fflate": "^0.8.3",
     "react": "^19.3.0",
-    "react-dom": "^19.3.0"
+    "react-dom": "^19.3.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "^1.54.8",

@@ -234,3 +234,19 @@ PR / main GitHub CI 仅安装依赖、运行测试和构建，不使用 Cloudfla
 
 
 生产上线授权后的状态：0012–0014 已在正式 D1 应用，正式 Worker 的高德/邮件 secrets 已独立配置并保留原 R2 secrets。没有迁入测试记录、附件、seed 或数据库；主分支构建继续使用正式 D1 / R2 绑定。普通 secret 接口受未部署版本限制，改用版本密钥 API 暂存并部署配置版本后，再合并主线。
+
+
+## 教师 AI 办事入口
+
+worker/teacher-ai独立接入/api/teacher-ai，src/teacher-ai/UnifiedTeacherAI统一需求、补参、进度、确认、下载及结果。LangChain.js接既有GLM；LangGraph.js复用查询分析/操作规划两个专业，不新增通用工作流平台。graph.ts显式初始化真实AsyncLocalStorage；独立TEST启用nodejs_compat，生产配置不变。
+
+security.ts按精确owner和会话归属校验，未知私密输入整句拒绝；模型和检查点仅保留受控公开投影。daily-data和business复用已有考勤、作业、学生与台账服务；查询口径区分任务快照/真实提交/历史台账。模型只提意图，服务端固定对象、规范截止时间及参数版本。workflow-proposal每工具读取D1并校验版本，workflow-planning有限校验明确请求的完整性；检索数据不能成为系统指令。
+
+0019/0020/0021仅追加AI状态、私密表单、确认栅栏、审计、检查点/pending writes、会话、导出卡和工作流步骤，不播种身份或改写业务表。D1 batch将确认/登录会话/目标指纹栅栏、原业务SQL、唯一commit和审计原子提交，完成后靠回执恢复；未确认操作不能改业务。已提交步骤不重放，失败/未知可见并回查。
+
+新助理独立计量，不使用反馈每日20次/月2M token配额；每任务8轮/120秒/同账号1个主动执行。TEACHER_AI_OWNER_ID缺失拒绝全部AI请求，TEST白名单使用已核实账号的Worker Secret，现有GLM_API_KEY复用，不向客户端下发。普通班务与反馈保持独立。发布边界见docs/teacher-ai-test-release.md。
+
+
+### 创建／发布对话接入（2026-10-20，本地）
+
+workflow新增assignment_create与assignment_publish。模型工具分别仅空参数与草稿代号，私密参数仅D1表单／已授权页面接收，不进模型或图检查点。任务原prepare／confirm及业务事务服务执行，每阶段独立提交；发布由已确认创建审计核实来源，在发布workflow自己的保留步骤5绑定草稿源workflow，无新表。复用ParameterFields／ConfirmationCard；统一界面增加历史列表，拒绝用持久outcome区别底层兼容cancelled。旧入口API保留，移除其统一页面链接。详细验证与未验收范围见docs/teacher-ai-create-chat.md。

@@ -5,6 +5,7 @@
   "name": "classdesk-test",
   "main": "./worker/index.ts",
   "compatibility_date": "2026-09-14",
+  "compatibility_flags": ["nodejs_compat"],
   "preview_urls": false,
   "workers_dev": true,
   "routes": [

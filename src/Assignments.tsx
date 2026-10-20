@@ -179,7 +179,7 @@ function TaskLine({ task, actions }: { task: Assignment; actions?: React.ReactNo
 
 export type StudentTaskData = { assignments: Assignment[]; loading: boolean; error: string; reload: () => Promise<void> };
 
-export default function Assignments({ role, kindFilter, studentData, readOnly = false }: { role: Role; kindFilter?: "练习" | "作业" | "测试"; studentData?: StudentTaskData; readOnly?: boolean }) {
+export default function Assignments({ role, kindFilter, studentData, readOnly = false, onCopilotReference }: { role: Role; kindFilter?: "练习" | "作业" | "测试"; studentData?: StudentTaskData; readOnly?: boolean; onCopilotReference?: (id: string, label: string) => void }) {
   const isAdmin = role !== "student";
   const [students, setStudents] = useState<StudentOption[]>([]);
   const [assignments, setAssignments] = useState<Assignment[]>([]);
@@ -351,6 +351,7 @@ export default function Assignments({ role, kindFilter, studentData, readOnly = 
         {visibleAssignments.length ? visibleAssignments.map((task) => (
           <TaskLine key={task.id} task={task} actions={
             readOnly ? <div className="task-actions"><button type="button" onClick={() => void edit(task.id)}>查看</button></div> : <div className="task-actions">
+              {onCopilotReference && task.status === "published" && <button type="button" onClick={() => onCopilotReference(task.id, taskName(task))}>交给助理</button>}
               {task.status !== "trashed" && <button type="button" onClick={() => edit(task.id)}>编辑</button>}
               {task.status === "draft" && <button type="button" onClick={() => act(task.id, "publish")}>发布</button>}
               {task.status !== "trashed" && <button type="button" onClick={() => act(task.id, "trash")}>移入回收站</button>}

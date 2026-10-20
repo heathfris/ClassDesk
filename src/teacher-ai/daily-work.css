@@ -1,0 +1,25 @@
+.daily-work { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--border, #d9dfe6); }
+.daily-inline { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; margin: .6rem 0; }
+.daily-inline h3, .daily-inline h4 { margin: 0; align-self: center; }
+.daily-work label { display: flex; flex-direction: column; gap: .35rem; }
+.daily-work select, .daily-work input { max-width: 100%; min-width: 0; }
+.daily-work button { font: inherit; padding: .5rem .75rem; border: 1px solid var(--border, #d9dfe6); border-radius: .4rem; cursor: pointer; }
+.daily-work button:disabled { cursor: default; opacity: .6; }
+.daily-work .daily-check { flex-direction: row; align-items: center; margin-top: .75rem; }
+.daily-prompt { margin: 1rem 0; }
+.daily-step { margin: 1rem 0; }
+.daily-step small { overflow-wrap: anywhere; }
+.daily-download, .daily-input { padding: .8rem; border: 1px solid var(--border, #d9dfe6); border-radius: .6rem; margin-top: .75rem; }
+.daily-event { padding: .65rem 0; border-bottom: 1px solid var(--border, #d9dfe6); }
+.daily-event summary { overflow-wrap: anywhere; cursor: pointer; }
+.daily-event dl > div { display: grid; grid-template-columns: 7rem minmax(0, 1fr); gap: .5rem; margin: .3rem 0; }
+.daily-event dd { margin: 0; overflow-wrap: anywhere; }
+.daily-event pre { overflow: auto; max-width: 100%; }
+.daily-timeline { margin-top: 1.25rem; }
+@media (max-width: 600px) {
+  .daily-work .daily-inline > label { flex: 1 1 130px; }
+  .daily-work .daily-inline > button { flex: 1 1 auto; }
+  .daily-work .daily-input select { width: 100%; }
+  .daily-work table { width: 100%; table-layout: fixed; }
+  .daily-work th, .daily-work td { padding: .45rem .2rem; font-size: .75rem; white-space: normal; overflow-wrap: anywhere; }
+}

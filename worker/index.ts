@@ -12,6 +12,7 @@ import { handleLedgerRoute, materializeCompletionLedger } from "./ledger/routes"
 import { handleFeedbackRoute } from "./feedback/routes";
 import { handleFeedbackReviewRoute } from "./feedback/review";
 import { handleFeedbackTasks, processFeedbackQueue } from "./feedback/triage";
+import { handleTeacherAIRoute } from "./teacher-ai/routes";
 
 export async function handleRequest(
   request: Request,
@@ -23,6 +24,9 @@ export async function handleRequest(
       const account = await getCurrentAccount(env.DB, request);
       if (account?.readOnly) {
         if (!previewRequestAllowed(request)) {
+          if (pathname.startsWith("/api/teacher-ai")) {
+            await (await import("./teacher-ai/daily-audit")).recordEntryDenial(env, request);
+          }
           return Response.json({ error: "预览账号仅可只读浏览，不能修改、提交、下载或导出" }, {
             status: 403, headers: { "Cache-Control": "private, no-store" },
           });
@@ -52,6 +56,9 @@ async function dispatchRequest(
   }
 
   if (env) {
+    if (url.pathname.startsWith("/api/teacher-ai")) {
+      return (await handleTeacherAIRoute(request, env))!;
+    }
     const feedbackReviewResponse = await handleFeedbackReviewRoute(request, env);
     if (feedbackReviewResponse) return feedbackReviewResponse;
     const feedbackResponse = await handleFeedbackRoute(request, env);
