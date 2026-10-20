@@ -49,7 +49,7 @@ const publicWords = `累计 次数 有 顺便 简要 详细 进度 表现 异常
   先 再 然后 并 同时 和 与 或 从 到 至 按 用 根据 对 给 把 将 为
   请 帮我 我 想 要 一下 的 得 地 了 呢 吗 这 那 该 本 所有 全部 第
   已有 当前 等待 补参数 补参 参数 卡片 确认 核对 处理 继续 取消`.split(/\s+/).sort((a, b) => b.length - a.length);
-const publicToken = new RegExp(String.raw`(?:秘密口令|密码|口令|凭据|密钥|姓名|学号)\s*(?:[：:=]|为|是)?\s*${opaqueIdentity}|${opaqueIdentity}|\[不可信指令\]|\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2})?(?:\.\d{3})?(?:Z|[+-]\d{2}:\d{2})?)?|(?:[01]\d|2[0-3]):[0-5]\d|[\d零一二三四五六七八九十]+点(?:[\d零一二三四五六七八九十]+分|半)?|(?:\d+(?:\.\d+)?|[零一二三四五六七八九十两]+)(?:小时|分钟|星期|天|日|周|月|年|名|个|位|人|份|次|组|%)|(?:周|星期)[一二三四五六日天]|${publicWords.join("|")}|[\s，,。；;：:=？！?!、（）()]`, "gu");
+const publicToken = new RegExp(String.raw`(?:秘密口令|密码|口令|凭据|密钥|姓名|学号)\s*(?:[：:=]|为|是)?\s*${opaqueIdentity}|${opaqueIdentity}|\[不可信指令\]|\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2})?(?:\.\d{3})?(?:Z|[+-]\d{2}:\d{2})?)?|\d{1,2}\s*[-—~～]\s*\d{1,2}点|(?:[01]\d|2[0-3]):[0-5]\d|[\d零一二三四五六七八九十]+点(?:[\d零一二三四五六七八九十]+分|半)?|(?:\d+(?:\.\d+)?|[零一二三四五六七八九十两]+)(?:小时|分钟|星期|天|日|周|月|年|名|个|位|人|份|次|组|%)|(?:周|星期)[一二三四五六日天]|${publicWords.join("|")}|[\s，,。；;：:=？！?!、（）()]`, "gu");
 function publicModelIntent(text: string) {
   return Boolean(text.trim()) && (readIntent.test(text) || writeIntent.test(text))
     && text.replace(publicToken, "") === ""

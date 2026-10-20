@@ -8,7 +8,14 @@ export function workflowInstant(value: string): string | undefined {
 }
 export function workflowDue(text: string, today = shanghaiToday()): string | undefined {
   const instant = text.match(/\d{4}-\d{2}-\d{2}T[\d:.]+(?:Z|[+-]\d{2}:\d{2})?/);
-  if (instant) return workflowInstant(instant[0]);
+  if (instant) {
+    if (/(?:[01]?\d|2[0-3]):[0-5]\d|[\d零一二三四五六七八九十]+点/.test(text.replace(instant[0], ""))) return undefined;
+    return workflowInstant(instant[0]);
+  }
+  // A time window is not a deadline. Do not select its first endpoint.
+  if (/(?:[\d零一二三四五六七八九十]+(?::\d{2}|点)?\s*[-—~～至到]\s*[\d零一二三四五六七八九十]+(?::\d{2}|点))/.test(text.replace(/\d{4}-\d{2}-\d{2}/g, ""))) return undefined;
+  const clocks = text.replace(/[+-]\d{2}:\d{2}/g, "").match(/(?:[01]?\d|2[0-3]):[0-5]\d|(?:晚上|下午|上午|早上)?[\d零一二三四五六七八九十]+点(?:[\d零一二三四五六七八九十]+分|半)?/g);
+  if (new Set(clocks).size > 1) return undefined;
   const clock = text.match(/([01]?\d|2[0-3]):([0-5]\d)/);
   const spoken = text.match(/(晚上|下午|上午|早上)?([\d零一二三四五六七八九十]+)点(?:([\d零一二三四五六七八九十]+)分|(半))?/);
   if (!clock && !spoken) return undefined;

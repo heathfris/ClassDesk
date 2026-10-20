@@ -29,3 +29,6 @@
  .copilot-backdrop { display: block; position: fixed; inset: 0; z-index: 49; background: #17263d55; border: 0; }
  .copilot-trigger { right: 16px; bottom: 16px; }
 }
+
+/* The workspace is a focus destination, not an interactive control. */
+.copilot-workspace:focus { outline: none; }

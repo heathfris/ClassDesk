@@ -52,6 +52,21 @@ export function normalizeWorkflowPlan(calls: ModelCall[], invalid: boolean, requ
     }
     return { name: call.name, args: params as WorkflowParams };
   });
+  const assignmentRequest = /作业|练习|测试|任务|草稿/.test(request);
+  const newAssignment = assignmentRequest && /创建|新建|新增/.test(request) && !/(?:不要|不|别|取消)(?:再)?(?:创建|新建|新增)/.test(request);
+  const publishAssignment = assignmentRequest && /(?<!已|未)发布/.test(request) && !/(?:不要|不|别|取消)(?:再)?发布/.test(request);
+  if (newAssignment || publishAssignment) {
+    const expected = newAssignment || !context.objectCode && !/草稿/.test(request) ? "plan_assignment_create" : "plan_assignment_publish";
+    if (checked.length !== 1 || checked[0].name !== expected) reject("incomplete_request");
+  }
+  // New writes have one responsibility each; never combine or infer a commit.
+  if (checked.some(c => /plan_assignment_(create|publish)$/.test(c.name))) {
+    if (checked.length !== 1) reject("unsupported_combination");
+    const create = checked[0].name === "plan_assignment_create";
+    if (create ? /(?:不要|不|别|取消)(?:再)?(?:创建|新建|新增)/.test(request) : /(?:不要|不|别|取消)(?:再)?发布/.test(request)) reject("unrequested_write");
+    if (!(create ? /创建|新建|新增|发布/.test(request) || previousKind === "assignment_create" : /发布/.test(request) || previousKind === "assignment_publish")) reject("unrequested_write");
+    return checked[0];
+  }
   if (/查询累计已发布(?:作业|练习|测试|任务)次数/.test(request) && (!publicationCountKind(request) || checked.length !== 1 || checked[0].name !== "plan_summary")) reject("unrequested_intent");
   const required = requiresMissingReschedule(request, previousKind);
   const completingSingle = checked.length === 1 && required;

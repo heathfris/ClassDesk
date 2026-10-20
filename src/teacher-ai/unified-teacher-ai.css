@@ -42,3 +42,37 @@
 /* Keep the composer outside the scroll region so it cannot cover a result or confirmation. */
 .unified-teacher-ai > .teacher-ai-heading > button { flex-shrink: 0; white-space: nowrap; padding: .5rem .75rem; border: 1px solid #dde5ee; border-radius: 8px; background: #fff; color: #17263d; }
 @media (max-width: 600px) { .unified-teacher-ai .chat-thread { max-height: 54dvh; } }
+
+/* Full workspace: history rail and a quiet conversation surface. */
+.unified-teacher-ai { max-width: 1320px; display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 28px; }
+.unified-teacher-ai .chat-sidebar { min-width: 0; border-right: 1px solid #dde5ee; padding-right: 18px; }
+.unified-teacher-ai .chat-new { width: 100%; border: 1px solid #dde5ee; background: #fff; border-radius: 9px; padding: .7rem; text-align: left; color: #17263d; }
+.unified-teacher-ai .chat-main { display: flex; flex-direction: column; min-width: 0; min-height: 68dvh; }
+.unified-teacher-ai .chat-main > .teacher-ai-heading { padding-bottom: 18px; border-bottom: 1px solid #dde5ee; }
+.unified-teacher-ai .chat-main > .teacher-ai-heading h2 { font-size: 1.1rem; margin: 0; }
+.unified-teacher-ai .chat-main > .teacher-ai-heading p { margin-bottom: 0; font-size: .8rem; color: #637187; }
+.unified-teacher-ai .chat-history nav { display: grid; gap: 5px; margin-top: 12px; max-height: 65dvh; overflow-y: auto; }
+.unified-teacher-ai .chat-history-item { width: 100%; min-width: 0; padding: .7rem .65rem; border: 0; border-radius: 8px; background: transparent; text-align: left; color: #637187; font-size: .85rem; line-height: 1.6; overflow-wrap: anywhere; }
+.unified-teacher-ai .chat-history-item:hover, .unified-teacher-ai .chat-history-item[aria-current="page"] { background: #eaf2ff; color: #1455a0; }
+.unified-teacher-ai .chat-history-select { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.unified-teacher-ai .chat-history-select:focus-within { position: static; width: auto; height: auto; margin: .5rem 0; clip-path: none; white-space: normal; }
+.unified-teacher-ai .chat-main .chat-thread { flex: 1; min-height: 260px; padding: 20px 6px; }
+.unified-teacher-ai .chat-main .chat-composer { margin-top: 16px; }
+@media (min-width: 1000px) { .unified-teacher-ai:not(.chat-embedded) .chat-history > summary { pointer-events: none; list-style: none; font-size: .75rem; padding: 12px 0 4px; } }
+@media (max-width: 999px) {
+ .unified-teacher-ai { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+ .unified-teacher-ai .chat-sidebar { display: flex; align-items: flex-start; gap: 12px; padding: 0; border: 0; position: relative; z-index: 3; }
+ .unified-teacher-ai .chat-new { width: auto; }
+ .unified-teacher-ai .chat-history { margin: 0; }
+ .unified-teacher-ai .chat-history > summary { padding: .7rem; border: 1px solid #dde5ee; border-radius: 9px; background: #fff; }
+ .unified-teacher-ai .chat-history[open] nav { position: absolute; top: 44px; left: 0; width: min(320px, 100%); max-height: 50dvh; background: #fff; border: 1px solid #dde5ee; box-shadow: 0 8px 28px #17263d18; border-radius: 12px; padding: 10px; }
+ .unified-teacher-ai .chat-main { min-height: 65dvh; }
+}
+.unified-teacher-ai.chat-embedded { display: flex; }
+.unified-teacher-ai.chat-embedded .chat-sidebar { display: flex; border: 0; padding: 0; gap: 10px; position: relative; z-index: 3; }
+.unified-teacher-ai.chat-embedded .chat-new { width: auto; }
+.unified-teacher-ai.chat-embedded .chat-main { flex: 1; min-height: 0; overflow: hidden; }
+.unified-teacher-ai.chat-embedded .chat-main > .teacher-ai-heading { padding-bottom: 8px; }
+.unified-teacher-ai.chat-embedded .chat-main > .teacher-ai-heading h2 { display: none; }
+.unified-teacher-ai.chat-embedded .chat-thread { min-height: 0; }
+.unified-teacher-ai.chat-embedded .chat-history[open] nav { position: absolute; top: 40px; left: 0; width: min(340px, 100%); max-height: 45dvh; background: #fff; border: 1px solid #dde5ee; box-shadow: 0 8px 28px #17263d18; padding: 10px; border-radius: 10px; }
