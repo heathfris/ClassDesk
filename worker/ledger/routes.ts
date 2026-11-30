@@ -100,6 +100,12 @@ async function readHeaderSetting(db: D1Database): Promise<LedgerSettings> {
   }
 }
 
+// Any part of the saved header, including the template itself, can contain staff names.
+const PREVIEW_HEADER_SETTINGS: LedgerSettings = {
+  template: "{className}　教员：{teacher}　班主任：{headTeacher}",
+  values: { className: "预览班级", timeRange: "", teacher: "已隐藏", headTeacher: "已隐藏" },
+};
+
 /**
  * 只写入新增或变化的标记；保留历史日期块和标记，不覆盖历史导入块。
  */
@@ -158,7 +164,7 @@ export async function materializeCompletionLedger(db: D1Database, now = new Date
   }
 }
 
-export async function readLedger(db: D1Database): Promise<Response> {
+export async function readLedger(db: D1Database, preview = false): Promise<Response> {
   const [students, blocks, marks, settings] = await Promise.all([
     ledgerStudents(db),
     db.prepare("SELECT ledger_on, source FROM completion_ledger_blocks ORDER BY ledger_on").all<LedgerBlockRow>(),
@@ -169,7 +175,7 @@ export async function readLedger(db: D1Database): Promise<Response> {
        JOIN completion_ledger_blocks ON completion_ledger_blocks.id = completion_ledger_marks.block_id
        ORDER BY completion_ledger_blocks.ledger_on`,
     ).all<LedgerMarkRow>(),
-    readHeaderSetting(db),
+    preview ? PREVIEW_HEADER_SETTINGS : readHeaderSetting(db),
   ]);
   const byBlock = new Map<string, { 练习: Record<string, string>; 作业: Record<string, string> }>();
   for (const row of marks.results) {
@@ -238,7 +244,7 @@ export async function handleLedgerRoute(request: Request, env: Env): Promise<Res
     const account = await managerFor(env.DB, request);
     if (isLedger && request.method === "GET") {
       if (!account.readOnly) await materializeCompletionLedger(env.DB);
-      return await readLedger(env.DB);
+      return await readLedger(env.DB, account.readOnly);
     }
     if (isSettings && request.method === "PUT") return await updateSettings(env.DB, account, await readJsonObject(request));
     if (isExport && request.method === "POST") return await auditExport(env.DB, account);
