@@ -11,10 +11,13 @@ beforeEach(() => {
 afterEach(() => { cleanup(); localStorage.clear(); vi.restoreAllMocks(); });
 
 it("shows a new release as unread without sharing the read state between accounts", () => {
-  localStorage.setItem("classdesk:release-notes:student-a", "0.3.4");
+  localStorage.setItem("classdesk:release-notes:student-a", "0.3.6");
   const view = render(<ReleaseNotes accountId="student-a" />);
   expect(screen.getByRole("status", { name: "有未读更新公告" })).not.toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "更新公告" }));
+  const [latest, previous] = screen.getAllByRole("article");
+  expect(latest.textContent).toMatch(/^v0\.3\.7\s*2026-11-30\s*解决了已知的问题$/);
+  expect(previous.textContent).toContain("v0.3.6");
   expect(screen.getByText("新增学生完成详情")).not.toBeNull();
   expect(screen.getByText("班长和教师可查看学生的作业、练习、测试及共计完成情况，展开任务明细与提交名单。")).not.toBeNull();
   expect(screen.getByText("支持折线图、柱状图和面积图，按人数、份数或完成率查看趋势。")).not.toBeNull();

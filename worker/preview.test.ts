@@ -142,6 +142,32 @@ describe("read-only preview account", () => {
     expect(ledger.columns[0].name).toBe("张**");
     expect(ledger.blocks[0].marks.作业[ledger.columns[0].studentId]).toBe("submitted");
   });
+  it("keeps staff names and custom header text out of the entire preview ledger response", async () => {
+    const settings = {
+      template: "{className} {timeRange} 教员：{teacher} 班主任：{headTeacher} 辅导员：模板甲",
+      values: { className: "示例乙班", timeRange: "示例丙时段", teacher: "教员丁", headTeacher: "导师戊" },
+    };
+    sqlite.prepare("INSERT INTO app_settings (key, value, updated_at) VALUES ('completion_ledger.header', ?, CURRENT_TIMESTAMP)")
+      .run(JSON.stringify(settings));
+    const before = changes();
+    const preview = await request("/api/completion-ledger");
+    expect(preview.status).toBe(200);
+    const text = await preview.text();
+    for (const privateText of ["模板甲", ...Object.values(settings.values)]) expect(text).not.toContain(privateText);
+    expect(JSON.parse(text)).toMatchObject({
+      header: expect.stringMatching(/教员：已隐藏\s+班主任：已隐藏/u),
+      settings: { values: { teacher: "已隐藏", headTeacher: "已隐藏" } },
+    });
+    expect(changes()).toBe(before);
+
+    const owner = await request("/api/completion-ledger", "GET", undefined, "classdesk_session=owner-test-session");
+    expect(owner.status).toBe(200);
+    expect(await owner.json()).toMatchObject({
+      header: "示例乙班 示例丙时段 教员：教员丁 班主任：导师戊 辅导员：模板甲",
+      settings,
+      filename: "示例乙班-学术指标作业完成率.xlsx",
+    });
+  });
   it("keeps full student information available to the normal owner", async () => {
     const response = await request("/api/students", "GET", undefined, "classdesk_session=owner-test-session");
     expect(response.status).toBe(200);

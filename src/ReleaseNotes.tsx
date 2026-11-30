@@ -4,6 +4,11 @@ import { version } from "../package.json";
 const releases = [
   {
     version,
+    date: "2026-11-30",
+    title: "解决了已知的问题",
+  },
+  {
+    version: "0.3.6",
     date: "2026-10-13",
     title: "新增学生完成详情",
     changes: [
@@ -79,7 +84,7 @@ function ReleaseDialog({ onClose }: { onClose: () => void }) {
       <div className="release-list">{releases.map((release, index) => <article className="release-entry" key={release.version}>
         <header><span className={`release-version${index === 0 ? " latest" : ""}`}>v{release.version}</span><time dateTime={release.date}>{release.date}</time></header>
         <h3>{release.title}</h3>
-        <ul>{release.changes.map((change) => <li key={change}>{change}</li>)}</ul>
+        {release.changes && <ul>{release.changes.map((change) => <li key={change}>{change}</li>)}</ul>}
         {release.note && <p className="release-note">{release.note}</p>}
       </article>)}</div>
     </section>
