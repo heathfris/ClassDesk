@@ -9,6 +9,10 @@ const input = "查询合成流程作业乙未交名单，把截止时间改到20
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(new Date("2026-10-20T04:00:00Z"));
   f = await evaluationFixture(":memory:", workflowEvaluationCases[0]); sent = []; mode = "reference";
+  // SQLite's native 'now' must follow the same clock as the confirmation lease.
+  const sqliteTime = f.sqlite.prepare("SELECT strftime(?, ?, '+0 seconds') AS value");
+  f.sqlite.function("strftime", (format, instant) =>
+    sqliteTime.get(format, instant === "now" ? new Date().toISOString() : instant)?.value ?? null);
   vi.stubGlobal("fetch", async (_url: unknown, init: RequestInit) => {
     const body = JSON.parse(String(init.body)); sent.push(body);
     const proposal = body.tools.some((t: any) => t.function.name === "propose_reschedule");
